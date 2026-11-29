@@ -171,6 +171,14 @@ let lastWasStatic = false;
 // of frames until the terminal grows back.
 let tooSmall = false;
 let pausedByShrink = false;
+// Suspended via Ctrl+Z, but the process never actually stopped: SIGTSTP
+// only stops the process where the terminal has job control, and without
+// it the shell never takes the terminal back — so the game must not keep
+// painting 60-wide frames onto the main screen in cooked mode. The
+// interval below stays silent while this is set, and SIGCONT clears it.
+// On a real terminal the process stops before the next tick anyway, so
+// the flag only ever fires where SIGTSTP doesn't stop.
+let suspended = false;
 // One place for the persistence rule, used both by the interval (death saves
 // a beaten best promptly) and by cleanup (quit mid-run must not lose one).
 function saveIfBeaten() {
@@ -230,6 +238,7 @@ const keys = createKeyHandler({
       keys.cancel();
       try { process.stdin.setRawMode(false); } catch { /* already gone */ }
       process.stdout.write(altScreenOff);
+      suspended = true;
       process.kill(process.pid, 'SIGTSTP');
       return;
     }
@@ -239,6 +248,9 @@ const keys = createKeyHandler({
 process.stdin.on('data', (key) => keys.data(key));
 
 process.stdout.on('resize', () => {
+  // Suspended but never stopped: don't wipe the shell's main screen with
+  // a clear or a too-small line while the game is meant to be frozen.
+  if (suspended) return;
   const cols = process.stdout.columns, rows = process.stdout.rows;
   // Shrunk below the minimum mid-game: freeze instead of wrapping
   // 60-wide frames into garbage. A 0x0 size is "unknown", not small —
@@ -277,12 +289,16 @@ let last = Date.now();
 // signal handlers above: a SIGCONT can only arrive once the event loop
 // is running, but there is no reason to lean on that.
 process.on('SIGCONT', () => {
+  suspended = false;
   try { process.stdin.setRawMode(true); } catch { /* stdin gone — the error handler exits */ }
   process.stdout.write(setTitle(APP_TITLE) + altScreenOn);
   lastRows = null;
   last = Date.now();
 });
 timer = setInterval(() => {
+  // Suspended via Ctrl+Z but never stopped (no job control): freeze the
+  // sim and stay silent instead of painting frames onto the main screen.
+  if (suspended) return;
   const now = Date.now();
   // Clamp both ways: a backwards clock must not feed a negative step into
   // the sim (engine.tick also ignores those, this keeps `last` sane too).

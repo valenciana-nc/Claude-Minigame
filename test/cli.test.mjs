@@ -264,7 +264,9 @@ if (hasScript) {
     // so the stop is not observable — what is observable, and pinned,
     // is the game's side of the contract: Ctrl+Z restores the terminal
     // (alt screen off) and SIGCONT re-enters it (alt screen on again),
-    // and the game still quits cleanly afterwards. The kernel side is
+    // the interval stays silent while suspended (no frames painted onto
+    // the main screen where the process never stopped), and the game
+    // still quits cleanly afterwards. The kernel side is
     // plain job control: a backgrounded node stops on self-SIGTSTP.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-pty-'));
     const pidFile = path.join(dir, 'pid');
@@ -277,9 +279,20 @@ if (hasScript) {
       assert.ok(started, 'the game must enter the alt screen under the pty');
       const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
       const altOnCount = () => (out.match(/\x1b\[\?1049h/g) || []).length;
+      const syncMarkers = () => (out.match(/\x1b\[\?2026h/g) || []).length;
+      child.stdin.write(' '); // start the run, so frames are actually flowing
+      await waitFor(() => syncMarkers() > 3, 5000);
       child.stdin.write('\x1a'); // Ctrl+Z
       const suspended = await waitFor(() => out.includes('\x1b[?1049l'), 5000);
       assert.ok(suspended, 'Ctrl+Z must restore the terminal (leave the alt screen)');
+      // Where SIGTSTP never stops the process (this sandbox: even `sleep`
+      // keeps running), the game used to keep painting 60-wide frames
+      // onto the main screen in cooked mode — 50 sync-frame markers in
+      // 1.3s — while the shell never got the terminal back. While
+      // suspended the interval must stay silent until SIGCONT.
+      const frozen = syncMarkers();
+      await new Promise((r) => setTimeout(r, 600));
+      assert.equal(syncMarkers(), frozen, 'no frames may be emitted while suspended');
       process.kill(pid, 'SIGCONT');
       const resumed = await waitFor(() => altOnCount() >= 2, 5000);
       assert.ok(resumed, 'SIGCONT must re-enter the alt screen');
