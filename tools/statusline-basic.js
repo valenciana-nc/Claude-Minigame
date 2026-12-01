@@ -10,7 +10,11 @@ process.stdin.on('end', () => {
   let d = {};
   try { d = JSON.parse(raw); } catch { /* fall back to defaults */ }
   const model = (d.model && d.model.display_name) || 'Claude';
-  const dir = ((d.workspace && d.workspace.current_dir) || d.cwd || '').split(/[\\/]/).pop();
+  // The payload is untrusted input: a non-string dir used to crash the
+  // statusline with `.split is not a function` (exit 1, blank line in
+  // Claude Code). Only a string is a directory; anything else is absent.
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const dir = (str(d.workspace && d.workspace.current_dir) || str(d.cwd)).split(/[\\/]/).pop();
 
   // CRAB: ctrl+click to play (requires the clawd:// protocol, see tools/install-protocol.ps1)
   const ORANGE = '\x1b[38;2;217;119;87m', DIM = '\x1b[2m', RESET = '\x1b[0m';
