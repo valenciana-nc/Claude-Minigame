@@ -41,20 +41,11 @@ export const clear = `${ESC}[2J`;
 // re-emitted. Returns '' when the frame is unchanged, so the caller can
 // skip the write entirely. Every row is exactly W cells wide (render()
 // paints every cell), so overwriting a row can never leave stale trailing
-// characters from the previous frame. A first frame (prev '') emits every
-// row. Row count only changes on resize, and the resize handler resets the
-// caller's prev to '', so a shorter frame can never leave stale rows.
-export function diffFrame(prev, frame) {
-  if (prev === frame) return '';
-  return diffRows(prev ? prev.split('\n') : [], frame.split('\n'));
-}
-
-// The same row diff over row arrays: the CLI renders rows and diffs them
+// characters from the previous frame. The CLI renders rows and diffs them
 // directly, so a frame is never joined into one string just to be split
 // apart again. `prevRows` may be null/[] for the first frame, which emits
 // every row; a shorter new frame never clears stale bottom rows, so the
-// caller must reset its previous rows on resize, exactly as it did with
-// the previous frame string.
+// caller must reset its previous rows on resize.
 export function diffRows(prevRows, rows) {
   const prev = prevRows || [];
   let out = '';

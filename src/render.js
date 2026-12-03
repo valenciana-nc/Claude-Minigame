@@ -184,7 +184,7 @@ export class Renderer {
   // The frame as an array of row strings — the form the CLI diffs. render()
   // joins them for callers that want one string (snapshot mode, tests);
   // diffing the rows directly avoids joining the frame into one string
-  // just for diffFrame() to split it apart again every tick.
+  // just to split it apart again every tick.
   renderRows(engine, { color = true } = {}) {
     this.g = engine;
     this._ensureBuffers();
