@@ -181,28 +181,14 @@ export class Renderer {
     }
   }
 
-  // The frame as an array of row strings — the form the CLI diffs. render()
-  // joins them for callers that want one string (snapshot mode, tests);
-  // diffing the rows directly avoids joining the frame into one string
-  // just to split it apart again every tick.
-  renderRows(engine, { color = true } = {}) {
-    this.g = engine;
-    this._ensureBuffers();
-    const g = engine;
-    this._blank();
-    const night = g.night;
-
-    this._drawStars();
-    this._drawHills();
-    this._drawClouds();
-    this._drawCelestial();
-
-    // ground line, scrolling pebble pattern. The pattern is a pure
-    // function of floor(dist): advancing dist by k just shifts the row
-    // left by k, so cache the chars and only hash the k cells that scroll
-    // in on the right instead of re-hashing all W cells every frame.
-    // Rebuilt on resize, on a backwards jump (restart, or a caller setting
-    // dist directly), and on the first render.
+  // Ground line, scrolling pebble pattern. The pattern is a pure
+  // function of floor(dist): advancing dist by k just shifts the row
+  // left by k, so cache the chars and only hash the k cells that scroll
+  // in on the right instead of re-hashing all W cells every frame.
+  // Rebuilt on resize, on a backwards jump (restart, or a caller setting
+  // dist directly), and on the first render.
+  _drawGround() {
+    const g = this.g;
     const dFloor = Math.floor(g.dist);
     let gc = this._ground;
     if (!gc || gc.W !== g.W || dFloor < gc.dist) {
@@ -218,8 +204,26 @@ export class Renderer {
     const ground = this.grid[g.groundRow], groundCol = this.col[g.groundRow];
     for (let c = 0; c < g.W; c++) {
       ground[c] = gc.chars[c];
-      groundCol[c] = night ? 'S' : 'D';
+      groundCol[c] = g.night ? 'S' : 'D';
     }
+  }
+
+  // The frame as an array of row strings — the form the CLI diffs. render()
+  // joins them for callers that want one string (snapshot mode, tests);
+  // diffing the rows directly avoids joining the frame into one string
+  // just to split it apart again every tick.
+  renderRows(engine, { color = true } = {}) {
+    this.g = engine;
+    this._ensureBuffers();
+    const g = engine;
+    this._blank();
+    const night = g.night;
+
+    this._drawStars();
+    this._drawHills();
+    this._drawClouds();
+    this._drawCelestial();
+    this._drawGround();
 
     // obstacles
     for (const ob of g.obstacles) {
