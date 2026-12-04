@@ -13,6 +13,15 @@ import { altScreenOn, altScreenOff, clear, setTitle, diffRows, syncFrame } from 
 
 const APP_TITLE = 'Claude Runner';
 
+// The engine clamps frames to a 60x15 minimum, so on a smaller terminal
+// every frame wraps into unreadable garbage. One predicate for that
+// minimum, shared by the startup check and the resize handler: a 0x0
+// size (a pty that reports nothing yet, e.g. under `script`) is
+// "unknown", not small — the resize event fixes it up when the terminal
+// gets a real size — so only a real too-small size counts.
+const MIN_COLS = 61, MIN_ROWS = 16;
+const isTooSmall = (cols, rows) => (cols > 0 && cols < MIN_COLS) || (rows > 0 && rows < MIN_ROWS);
+
 const args = process.argv.slice(2).filter((a) => !a.startsWith('clawd://'));
 if (args[0] === 'run') args.shift();
 // A flag may be spelled `--name value` or `--name=value`. The `=` form
@@ -127,13 +136,10 @@ if (!process.stdout.isTTY || !process.stdin.isTTY) {
 }
 // The engine clamps to a 60x15 minimum, so on a smaller terminal the
 // 60-wide frame wraps every line into unreadable garbage — unplayable,
-// and no clearer than a crash. Refuse up front with the size needed. A
-// 0x0 size (a pty that reports nothing yet, e.g. under `script`) is
-// "unknown", not small: the resize event fixes it up when the terminal
-// gets a real size, so only a real too-small size refuses.
+// and no clearer than a crash. Refuse up front with the size needed.
 const cols = process.stdout.columns, rows = process.stdout.rows;
-if ((cols > 0 && cols < 61) || (rows > 0 && rows < 16)) {
-  console.error(`clawd needs a bigger terminal — at least 61x16, yours is ${cols}x${rows}.`);
+if (isTooSmall(cols, rows)) {
+  console.error(`clawd needs a bigger terminal — at least ${MIN_COLS}x${MIN_ROWS}, yours is ${cols}x${rows}.`);
   process.exit(1);
 }
 
@@ -164,7 +170,7 @@ let lastRows = null;
 // a newly static state — pausing mid-run changes the screen to PAUSED,
 // so the transition tick still renders and only later ticks skip.
 let lastWasStatic = false;
-// A mid-game shrink below the 61x16 minimum: the engine clamps frames to
+// A mid-game shrink below the minimum: the engine clamps frames to
 // 60x15, so on a smaller terminal every frame wraps into unreadable
 // garbage — and the game keeps running blind, so the crab can die while
 // the player can't see. Freeze the sim and show one short line instead
@@ -257,11 +263,11 @@ process.stdout.on('resize', () => {
   // same as the startup check — so it still takes the normal path and a
   // later resize with a real size fixes it up. The line is written once,
   // on the transition: the interval below stays silent while tooSmall.
-  if ((cols > 0 && cols < 61) || (rows > 0 && rows < 16)) {
+  if (isTooSmall(cols, rows)) {
     if (!tooSmall) {
       tooSmall = true;
       if (game.mode === 'run' && !game.paused) { game.paused = true; pausedByShrink = true; }
-      process.stdout.write(`${clear}\x1b[Htoo small — enlarge to 61x16\r\n`);
+      process.stdout.write(`${clear}\x1b[Htoo small — enlarge to ${MIN_COLS}x${MIN_ROWS}\r\n`);
       lastRows = null;
     }
     return;
