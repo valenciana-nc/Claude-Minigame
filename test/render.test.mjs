@@ -4,6 +4,7 @@
 // Run: npm test
 import assert from 'node:assert/strict';
 import { Engine } from '../src/engine.js';
+import { CRAB } from '../src/sprites.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -197,6 +198,17 @@ test('night stars survive a night-phase change (star cache rebuilds)', () => {
   g.tick(1 / 30);
   assert.ok(g.night, 'still night after the phase change');
   assert.ok(g.render({ color: false }).includes('·'), 'stars must survive a night-phase change');
+});
+
+test('an unknown color key renders plain instead of leaking "undefined" into the frame', () => {
+  // flushRow() used to stringify COLORS[badKey]: a typo in a sprite's
+  // color (or a bad skin) printed the literal word "undefined" across
+  // the crab's cells on every frame.
+  const g = new Engine({ width: 78, height: 18, seed: 7 });
+  g.skin = { ...CRAB, color: 'Z' }; // 'Z' is not a key in COLORS
+  const frame = g.render({ color: true });
+  assert.ok(!frame.includes('undefined'), 'no literal "undefined" may reach the frame');
+  assert.ok(frame.includes('█'), 'the crab must still draw, just uncolored');
 });
 
 console.log(`\n${passed} tests passed 🖼️`);

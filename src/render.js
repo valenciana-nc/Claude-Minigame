@@ -48,11 +48,18 @@ function smoothNoise(x) {
 function flushRow(chars, keys, color) {
   let line = '', cur = '';
   for (let c = 0; c < chars.length; c++) {
-    const key = color ? keys[c] : '';
-    if (key !== cur) {
+    // An unknown color key (a typo in a sprite, a bad skin) used to leak
+    // the literal string "undefined" into the frame: COLORS[key] is
+    // undefined and `line += undefined` stringifies it, so the word
+    // "undefined" printed across the crab's cells on every frame. Treat
+    // an unknown key as uncolored instead — the cell still draws, just
+    // plain — and track the escape, not the key, so two different unknown
+    // keys don't emit a RESET between them for nothing.
+    const esc = color ? (COLORS[keys[c]] || '') : '';
+    if (esc !== cur) {
       line += cur ? RESET : '';
-      line += key ? COLORS[key] : '';
-      cur = key;
+      line += esc;
+      cur = esc;
     }
     line += chars[c];
   }
