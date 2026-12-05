@@ -335,6 +335,19 @@ test('Ctrl+C during a partial CSI still quits', () => {
   assert.equal(t.pendingTimers(), 0, 'no buffered ESC may fire after the quit');
 });
 
+test('a never-ending escape sequence cannot grow the buffer without bound', () => {
+  // ESC '[' followed by hundreds of parameter bytes and no final byte
+  // used to keep appending to `buf` forever (a broken terminal, or
+  // garbage pasted into the stream). The over-long sequence must be
+  // dropped, and a real key pressed after it must still land.
+  const t = harness();
+  t.h.data('\x1b[' + '1'.repeat(500));
+  assert.deepEqual(t.actions, [], 'the runaway sequence must not act');
+  assert.equal(t.pendingTimers(), 0, 'no buffered ESC may linger after a dropped sequence');
+  t.h.data(' ');
+  assert.deepEqual(t.actions, ['jump'], 'keys after the garbage must still work');
+});
+
 test('unknown keys are ignored', () => {
   const t = harness();
   t.h.data('x');

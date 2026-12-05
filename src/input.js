@@ -17,6 +17,12 @@
 export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout } = {}) {
   let pending = null; // timeout id while a lone ESC / partial sequence is buffered
   let buf = '';       // buffered ESC or partial sequence (e.g. '\x1b[')
+  // Longest real key sequence is about a dozen chars (mouse reports,
+  // kitty keyboard protocol); the game only ever completes arrows and
+  // SS3 keys, so anything past this is a broken terminal or garbage
+  // input, not a key — a never-ending parameter run (ESC '[' + digits
+  // forever, no final byte) used to grow `buf` without bound.
+  const MAX_SEQ_LEN = 32;
   // Byte classes of a CSI / SS3 sequence (ECMA-48): parameter bytes 0x30–0x3f
   // (digits, ';', '?', '<', '=', '>', '!'), intermediates 0x20–0x2f, and
   // final bytes 0x40–0x7e. Anything else can't continue a sequence.
@@ -81,7 +87,13 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
       return;
     }
     // CSI: parameter / intermediate bytes extend it, a final byte ends it.
-    if (isParam(ch) || isIntermediate(ch)) { buf += ch; return; }
+    // A sequence that never ends (or never completes) is dropped once it
+    // passes MAX_SEQ_LEN instead of buffering forever; the offending
+    // character is re-fed as fresh input, so no keypress is lost to it.
+    if (isParam(ch) || isIntermediate(ch)) {
+      if (buf.length >= MAX_SEQ_LEN) { buf = ''; feed(ch); return; }
+      buf += ch; return;
+    }
     if (isFinal(ch)) { const seq = buf + ch; buf = ''; handle(seq); return; }
     buf = '';
     feed(ch);
