@@ -40,6 +40,23 @@ test('--seed=7 matches --seed 7 output', () => {
   assert.equal(a.stdout, b.stdout, 'both spellings must seed the same run');
 });
 
+test('empty --flag= values fall back to their defaults', () => {
+  // opt() returns the default when the `=` value is empty; the fallback
+  // was untested, so a regression here would silently change the run.
+  const emptySnap = run(['--snapshot=', '--plain', '--seed', '7']);
+  const explicitSnap = run(['--snapshot', '8', '--plain', '--seed', '7']);
+  assert.equal(emptySnap.status, 0, 'an empty --snapshot= must still run');
+  assert.equal(frameCount(emptySnap.stdout), 8, 'an empty --snapshot= must mean the 8-frame default');
+  assert.equal(emptySnap.stdout, explicitSnap.stdout, '--snapshot= must equal --snapshot 8');
+  const emptySkin = run(['--snapshot', '2', '--plain', '--seed', '7', '--skin=']);
+  const defaultSkin = run(['--snapshot', '2', '--plain', '--seed', '7']);
+  assert.equal(emptySkin.status, 0);
+  assert.equal(emptySkin.stdout, defaultSkin.stdout, 'an empty --skin= must mean the clawd default');
+  const emptySeed = run(['--snapshot', '2', '--plain', '--seed=']);
+  assert.equal(emptySeed.status, 0, 'an empty --seed= must fall back to a random seed, not crash');
+  assert.equal(frameCount(emptySeed.stdout), 2, 'the fallback seed must still produce the requested frames');
+});
+
 test('--skin=claude snapshot renders the cloud skin', () => {
   // '▟' only appears in the cloud sprite's rounded corners, never in the
   // crab or the scenery, so it distinguishes the skins in plain mode.
