@@ -462,6 +462,29 @@ if (hasScript) {
       fs.rmSync(home, { recursive: true, force: true });
     }
   });
+
+  await testAsync('an unwritable HOME must not break quitting', async () => {
+    // The happy path above pins the write; this pins the swallow: when
+    // the hi file can't be written, saveHi() must fail silently and the
+    // game must still quit cleanly — a lost best score, not a crash. A
+    // nonexistent HOME is used instead of a read-only dir because the
+    // tests run as root, and root writes through permission bits.
+    const home = path.join(os.tmpdir(), 'clawd-hi-missing-' + Date.now());
+    assert.ok(!fs.existsSync(home), 'the probe HOME must not exist');
+    const r = await runPty({
+      setup: 'stty cols 100 rows 30; ',
+      env: { HOME: home },
+      act: async (child) => {
+        child.stdin.write(' '); // start the run
+        await new Promise((r) => setTimeout(r, 2000)); // bank a score
+        child.stdin.write('q');
+      },
+    });
+    assert.equal(r.status, 0, 'Q must exit 0 even when the hi cannot be saved');
+    assert.ok(r.out.includes('thanks for playing'), 'quit must print the goodbye line');
+    assert.ok(!r.out.includes('Error'), 'no stack trace may leak: ' + r.out.slice(0, 200));
+    assert.ok(!fs.existsSync(path.join(home, '.claude-minigame.json')), 'no hi file may appear in a missing HOME');
+  });
 } else {
   console.log('  -- pty tests skipped: `script` unavailable');
 }
