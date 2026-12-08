@@ -426,6 +426,57 @@ if (hasScript) {
     assert.equal(warnings, 1, `the too-small line must be written once on the transition (saw ${warnings})`);
   });
 
+  await testAsync('pressing P while too small must not unfreeze the sim', async () => {
+    // The too-small return used to sit after tick(), so it only skipped the
+    // render: P toggled the shrink handler's pause flag off and the crab kept
+    // running blind behind the warning line. The score pins it: frozen means
+    // the score after regrow is the score from before the shrink (within one
+    // tick of regrow jitter); running means it climbs several points in 2s.
+    if (!fs.existsSync('/proc/self/fd')) { console.log('  -- skipped: no /proc to find the pty'); return; }
+    const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+    const lastScore = (s) => {
+      const m = [...strip(s).matchAll(/HI 0*(\d+)  0*(\d+)/g)];
+      return m.length ? Number(m[m.length - 1][2]) : null;
+    };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-pty-'));
+    const pidFile = path.join(dir, 'pid');
+    const child = spawn('script', ['-qec', `stty cols 100 rows 30; echo $$ > ${pidFile}; exec node ${CLI}`, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { out += d.toString('utf8'); });
+    try {
+      const started = await waitFor(() => out.includes('\x1b[?1049h') && fs.existsSync(pidFile));
+      assert.ok(started, 'the game must enter the alt screen under the pty');
+      const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+      const pts = fs.readlinkSync(`/proc/${pid}/fd/0`);
+      child.stdin.write(' '); // start the run
+      await new Promise((r) => setTimeout(r, 1500)); // bank a score
+      const before = lastScore(out);
+      assert.ok(before !== null && before > 0, 'a score must be banked before the shrink');
+      spawnSync('sh', ['-c', `stty cols 40 rows 10 < ${pts}`], { encoding: 'utf8' });
+      const warned = await waitFor(() => out.includes('too small'), 5000);
+      assert.ok(warned, 'the too-small line must appear');
+      child.stdin.write('p'); // P while too small — must not unfreeze the sim
+      await new Promise((r) => setTimeout(r, 2000));
+      spawnSync('sh', ['-c', `stty cols 100 rows 30 < ${pts}`], { encoding: 'utf8' });
+      // Short wait: the regrown game runs again at once, so a long wait
+      // would bank real points and blur the comparison — 150ms is ~6 ticks,
+      // enough for a frame to land but at most one point of score.
+      await new Promise((r) => setTimeout(r, 150));
+      const after = lastScore(out);
+      assert.ok(after !== null, 'a score must be visible after regrow');
+      assert.ok(after - before <= 1, `the sim must stay frozen while too small (score ${before} -> ${after})`);
+      child.stdin.write('q');
+      const exited = await waitFor(() => child.exitCode !== null, 5000);
+      assert.ok(exited, 'the game must still quit cleanly after a shrink/P/regrow cycle');
+      assert.equal(child.exitCode, 0);
+      assert.ok(out.includes('thanks for playing'), 'quit must print the goodbye line');
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   await testAsync('the exact 61x16 minimum starts the game', async () => {
     // The refusal check is `< 61` / `< 16`, so 61x16 is the smallest
     // accepted size — one column or row less must refuse (see below), and

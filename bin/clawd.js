@@ -266,11 +266,15 @@ timer = setInterval(() => {
   // the sim (engine.tick also ignores those, this keeps `last` sane too).
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
+  // A terminal shrunk below the minimum shows the too-small line instead
+  // of frames — and the sim must freeze with it. This return used to sit
+  // after tick(), so it only skipped the render: pressing P while small
+  // unpaused the game (the shrink handler's pause is just a flag) and the
+  // crab kept running blind behind the warning line, score climbing, able
+  // to die unseen. Skipping the tick too keeps the run frozen until regrow.
+  if (tooSmall) return;
   game.tick(dt);
   if (game.mode === 'dead') saveIfBeaten();
-  // A terminal shrunk below the minimum shows the too-small line instead
-  // of frames: a 60-wide frame would wrap into garbage on it.
-  if (tooSmall) return;
   // A title or paused screen never changes between ticks (the engine pins
   // that with isFrameStatic), so composing it 40x/s is pure waste — the
   // diff would drop the identical frame anyway. Skip the render once the
