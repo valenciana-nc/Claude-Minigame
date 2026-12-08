@@ -95,6 +95,26 @@ test('running into a cactus kills the crab', () => {
   assert.equal(g.mode, 'dead');
 });
 
+test('the score flash decays on the death screen instead of freezing yellow', () => {
+  // Dying inside the 0.6s flash window (crossing a 100-point milestone)
+  // used to freeze flashT: the decay lived in the run-mode section, and
+  // the dead-mode early return skipped it, so the HUD stayed yellow
+  // until a restart cleared it.
+  const g = new Engine({ width: 78, height: 18, seed: 3 });
+  g.input('jump');
+  g.dist = 499.5; // score 99
+  g.tick(1 / 30); // cross 100 -> flashT = 0.6
+  assert.ok(g.flashT > 0.5, `crossing 100 must start the flash (saw ${g.flashT})`);
+  g.obstacles.push({ kind: 'cactus', x: 6, c: { w: 3, h: 2, rows: ['███', '███'], color: 'G' }, w: 3, h: 2 });
+  g.tick(1 / 30); // collision -> dead
+  assert.equal(g.mode, 'dead');
+  assert.ok(g.flashT > 0, 'the flash must still be lit at the moment of death');
+  for (let i = 0; i < 20; i++) g.tick(0.1); // 2s on the death screen
+  // The decay subtracts without clamping (like shakeT/popupT), so it may
+  // land a hair below zero; the HUD reads `flashT > 0`, so <= 0 is off.
+  assert.ok(g.flashT <= 0, `the flash must decay away while dead (saw ${g.flashT})`);
+});
+
 test('jumping over a cactus survives', () => {
   const g = new Engine({ width: 78, height: 18, seed: 4 });
   g.input('jump');

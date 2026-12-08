@@ -182,6 +182,11 @@ export class Engine {
     this._updateParticles(dt);
     if (this.shakeT > 0) this.shakeT -= dt;
     if (this.popupT > 0) this.popupT -= dt;
+    // The score flash decays here with the other timers, not in the
+    // run-mode section below: dying inside the 0.6s flash window used to
+    // freeze the HUD yellow on the death screen forever (the early return
+    // for dead mode skipped the decay, and only a restart cleared it).
+    if (this.flashT > 0) this.flashT -= dt;
 
     if (this.mode === 'dead') { this.deadT += dt; return; }
     // No paused check needed here: tick() already returns early while
@@ -194,7 +199,6 @@ export class Engine {
     // Track the best live: quitting mid-run (Q) must not lose a beaten score,
     // which the old death-only update did.
     if (this.score > this.hi) { this.hi = this.score; this.newBest = true; }
-    if (this.flashT > 0) this.flashT -= dt;
 
     const hundred = Math.floor(this.score / 100);
     if (hundred > this.lastHundred) {
