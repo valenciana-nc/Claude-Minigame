@@ -4,6 +4,7 @@
 // Run: npm test
 import assert from 'node:assert/strict';
 import { Engine } from '../src/engine.js';
+import { Renderer } from '../src/render.js';
 import { CRAB } from '../src/sprites.js';
 
 let passed = 0;
@@ -198,6 +199,35 @@ test('night stars survive a night-phase change (star cache rebuilds)', () => {
   g.tick(1 / 30);
   assert.ok(g.night, 'still night after the phase change');
   assert.ok(g.render({ color: false }).includes('·'), 'stars must survive a night-phase change');
+});
+
+test('the row cache serves the same rows as a fresh renderer', () => {
+  // The no-shake flush path caches flushed row strings and reuses them
+  // while the composed row is unchanged — a stale cache would freeze a
+  // row, drop a color flip, or serve shifted shake rows. A warm renderer
+  // (the engine's own, rendered several times) must agree with a fresh
+  // Renderer on the same engine state, across a color true→false→true
+  // flip and across a tick, in both color modes.
+  const g = new Engine({ width: 78, height: 18, seed: 7 });
+  g.input('jump');
+  for (let i = 0; i < 60; i++) g.tick(1 / 30); // mid-run scene
+  const fresh = new Renderer();
+  const check = (color) => {
+    assert.deepEqual(g.renderRows({ color }), fresh.renderRows(g, { color }),
+      `warm and fresh renderers must agree (color ${color})`);
+  };
+  g.renderRows({ color: true }); // warm the cache
+  check(true);
+  check(false); // color flip: the cache must re-flush, not serve colored strings
+  check(true); // flip back: must re-flush again, not serve plain strings
+  g.tick(1 / 30); // the scene moved: changed rows must flush, the rest stay cached
+  check(true);
+  check(false);
+  g.shakeT = 0.4; // shake path bypasses the cache entirely
+  check(false);
+  g.shakeT = 0; // back to no-shake: the cache must still be valid, not poisoned
+  check(false);
+  check(true);
 });
 
 test('an unknown color key renders plain instead of leaking "undefined" into the frame', () => {

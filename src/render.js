@@ -75,6 +75,13 @@ export class Renderer {
     this.col = null;  // [H][W] color keys
     this._stars = null;
     this._ground = null; // cached pebble row: { W, dist, chars }
+    // Row cache for the no-shake flush path (see renderRows): the snapshot
+    // of the grid/col the cached strings were flushed from, plus the
+    // strings themselves and the `color` flag they were built with.
+    this._prevGrid = null;
+    this._prevCol = null;
+    this._rowCache = null;
+    this._rowCacheColor = null;
     this.g = null; // engine being rendered; set for the duration of render()
   }
 
@@ -83,6 +90,13 @@ export class Renderer {
     if (!this.grid || this.grid.length !== H || this.grid[0].length !== W) {
       this.grid = Array.from({ length: H }, () => new Array(W).fill(' '));
       this.col = Array.from({ length: H }, () => new Array(W).fill(''));
+      // A resize rebuilds the buffers, so the row-cache snapshot (sized
+      // for the old frame) is stale — drop it; the next render flushes
+      // everything fresh.
+      this._prevGrid = null;
+      this._prevCol = null;
+      this._rowCache = null;
+      this._rowCacheColor = null;
     }
   }
 
@@ -296,7 +310,41 @@ export class Renderer {
     // only needed while the frame is actually shifted.
     const out = [];
     if (ox === 0 && oy === 0) {
-      for (let r = 0; r < g.H; r++) out.push(flushRow(this.grid[r], this.col[r], color));
+      // Row cache: most rows are identical to the last frame — the ground
+      // scrolls, the HUD ticks, the crab animates, roughly one row per
+      // frame at 119x29 — so rebuilding all H row strings every frame and
+      // letting diffRows throw ~28 of them away is pure waste. Compare each
+      // composed row against the snapshot taken when it was last flushed
+      // and reuse the cached string when nothing changed; flush only
+      // changed rows. The cache is keyed by the `color` flag (a flip
+      // re-flushes every row, since the strings embed the escapes) and is
+      // invalidated on resize in _ensureBuffers. The shake path below does
+      // not touch the cache: its strings are shifted, so caching them
+      // would poison the next unshifted frame.
+      if (!this._prevGrid) {
+        this._prevGrid = Array.from({ length: g.H }, () => new Array(g.W));
+        this._prevCol = Array.from({ length: g.H }, () => new Array(g.W));
+        this._rowCache = new Array(g.H);
+      }
+      for (let r = 0; r < g.H; r++) {
+        const chars = this.grid[r], keys = this.col[r];
+        const pChars = this._prevGrid[r], pKeys = this._prevCol[r];
+        let same = this._rowCacheColor === color;
+        if (same) {
+          for (let c = 0; c < g.W; c++) {
+            if (chars[c] !== pChars[c] || keys[c] !== pKeys[c]) { same = false; break; }
+          }
+        }
+        if (same) {
+          out.push(this._rowCache[r]);
+        } else {
+          const line = flushRow(chars, keys, color);
+          out.push(line);
+          this._rowCache[r] = line;
+          for (let c = 0; c < g.W; c++) { pChars[c] = chars[c]; pKeys[c] = keys[c]; }
+        }
+      }
+      this._rowCacheColor = color;
       return out;
     }
     for (let r = 0; r < g.H; r++) {
