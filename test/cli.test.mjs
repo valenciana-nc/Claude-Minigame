@@ -27,6 +27,12 @@ function frameCount(out) {
   return out.split('\n').filter((l) => l.startsWith('--- frame')).length;
 }
 
+// Strip ANSI escapes from captured PTY output, so assertions can match the
+// plain text (the color state machine wraps letters in their own escapes,
+// so literals like 'P A U S E D' never appear raw). Shared by the two PTY
+// tests below that read text out of the stream.
+const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+
 test('--snapshot=2 prints 2 frames (equals form)', () => {
   const r = run(['--snapshot=2', '--plain', '--seed', '7']);
   assert.equal(r.status, 0, 'the --flag=value form must reach snapshot mode');
@@ -381,7 +387,6 @@ if (hasScript) {
     // counted on escape-stripped output: the color state machine wraps
     // every letter in its own escape, so the literal never appears raw.
     if (!fs.existsSync('/proc/self/fd')) { console.log('  -- skipped: no /proc to find the pty'); return; }
-    const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
     const countPaused = (s) => (strip(s).match(/P A U S E D/g) || []).length;
     const r = await runPty({
       act: async (child, pid) => {
@@ -433,7 +438,6 @@ if (hasScript) {
     // the score after regrow is the score from before the shrink (within one
     // tick of regrow jitter); running means it climbs several points in 2s.
     if (!fs.existsSync('/proc/self/fd')) { console.log('  -- skipped: no /proc to find the pty'); return; }
-    const strip = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
     const lastScore = (s) => {
       const m = [...strip(s).matchAll(/HI 0*(\d+)  0*(\d+)/g)];
       return m.length ? Number(m[m.length - 1][2]) : null;
