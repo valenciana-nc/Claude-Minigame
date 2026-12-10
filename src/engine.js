@@ -330,7 +330,7 @@ export class Engine {
 
   // --- particles ----------------------------------------------------------
 
-  _emit(x, y, vx, vy, life, char, color, g = 10) {
+  _emit(x, y, vx, vy, life, char, color, g) {
     if (this.particles.length >= MAX_PARTICLES) return;
     this.particles.push({ x, y, vx, vy, life, max: life, char, color, g });
   }
