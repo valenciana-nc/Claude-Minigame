@@ -6,20 +6,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Engine } from '../src/engine.js';
-import { sanitizeHi } from '../src/util.js';
+import { sanitizeHi, MIN_W, MIN_H } from '../src/util.js';
 import { createKeyHandler } from '../src/input.js';
 import { runSnapshot } from '../src/snapshot.js';
 import { altScreenOn, altScreenOff, clear, setTitle, diffRows, syncFrame } from '../src/ansi.js';
 
 const APP_TITLE = 'Claude Runner';
 
-// The engine clamps frames to a 60x15 minimum, so on a smaller terminal
-// every frame wraps into unreadable garbage. One predicate for that
-// minimum, shared by the startup check and the resize handler: a 0x0
-// size (a pty that reports nothing yet, e.g. under `script`) is
-// "unknown", not small — the resize event fixes it up when the terminal
-// gets a real size — so only a real too-small size counts.
-const MIN_COLS = 61, MIN_ROWS = 16;
+// The engine clamps frames to a MIN_W x MIN_H minimum (src/util.js), so on
+// a smaller terminal every frame wraps into unreadable garbage. One
+// predicate for that minimum, shared by the startup check and the resize
+// handler: a 0x0 size (a pty that reports nothing yet, e.g. under
+// `script`) is "unknown", not small — the resize event fixes it up when the
+// terminal gets a real size — so only a real too-small size counts. The
+// terminal minimum is one more than the frame minimum in each axis,
+// because the CLI passes columns-1/rows-1 as the frame size.
+const MIN_COLS = MIN_W + 1, MIN_ROWS = MIN_H + 1;
 const isTooSmall = (cols, rows) => (cols > 0 && cols < MIN_COLS) || (rows > 0 && rows < MIN_ROWS);
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('clawd://'));
@@ -90,9 +92,10 @@ if (!process.stdout.isTTY || !process.stdin.isTTY) {
   console.error('clawd needs a real terminal (try running it directly, not piped).');
   process.exit(1);
 }
-// The engine clamps to a 60x15 minimum, so on a smaller terminal the
-// 60-wide frame wraps every line into unreadable garbage — unplayable,
-// and no clearer than a crash. Refuse up front with the size needed.
+// The engine clamps to a MIN_W x MIN_H minimum, so on a smaller terminal
+// the smallest frame wraps every line into unreadable garbage —
+// unplayable, and no clearer than a crash. Refuse up front with the size
+// needed.
 const cols = process.stdout.columns, rows = process.stdout.rows;
 if (isTooSmall(cols, rows)) {
   console.error(`clawd needs a bigger terminal — at least ${MIN_COLS}x${MIN_ROWS}, yours is ${cols}x${rows}.`);
@@ -127,16 +130,16 @@ let lastRows = null;
 // so the transition tick still renders and only later ticks skip.
 let lastWasStatic = false;
 // A mid-game shrink below the minimum: the engine clamps frames to
-// 60x15, so on a smaller terminal every frame wraps into unreadable
-// garbage — and the game keeps running blind, so the crab can die while
-// the player can't see. Freeze the sim and show one short line instead
-// of frames until the terminal grows back.
+// MIN_W x MIN_H, so on a smaller terminal every frame wraps into
+// unreadable garbage — and the game keeps running blind, so the crab can
+// die while the player can't see. Freeze the sim and show one short line
+// instead of frames until the terminal grows back.
 let tooSmall = false;
 let pausedByShrink = false;
 // Suspended via Ctrl+Z, but the process never actually stopped: SIGTSTP
 // only stops the process where the terminal has job control, and without
 // it the shell never takes the terminal back — so the game must not keep
-// painting 60-wide frames onto the main screen in cooked mode. The
+// painting frames onto the main screen in cooked mode. The
 // interval below stays silent while this is set, and SIGCONT clears it.
 // On a real terminal the process stops before the next tick anyway, so
 // the flag only ever fires where SIGTSTP doesn't stop.

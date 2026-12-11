@@ -3,7 +3,7 @@
 // src/render.js turns Engine state into a frame string.
 
 import { CACTI, FLYERS, CRAB, CLAUDE } from './sprites.js';
-import { CRAB_X, NIGHT_EVERY, sanitizeHi } from './util.js';
+import { CRAB_X, NIGHT_EVERY, MIN_W, MAX_W, MIN_H, MAX_H, sanitizeHi } from './util.js';
 import { Renderer } from './render.js';
 
 const GRAVITY = 52;        // rows / s^2
@@ -59,8 +59,8 @@ export class Engine {
     // throw RangeError in the renderer's buffers, crashing the first frame.
     const w = Number.isFinite(width) ? Math.floor(width) : 80;
     const h = Number.isFinite(height) ? Math.floor(height) : 20;
-    this.W = Math.max(60, Math.min(120, w));
-    this.H = Math.max(15, Math.min(30, h));
+    this.W = Math.max(MIN_W, Math.min(MAX_W, w));
+    this.H = Math.max(MIN_H, Math.min(MAX_H, h));
     this.groundRow = this.H - 2;
   }
 

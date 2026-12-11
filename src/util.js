@@ -6,6 +6,13 @@
 export const CRAB_X = 5;          // crab's fixed screen column
 export const NIGHT_EVERY = 2400;  // distance cols per day/night phase
 
+// The frame-size bounds the Engine clamps to. They live here, not in
+// engine.js, because bin/clawd.js derives its terminal minimum from them
+// (it passes columns-1/rows-1, so it needs MIN_W+1 x MIN_H+1): one source,
+// so the CLI's refusal threshold can never drift from the engine's clamp.
+export const MIN_W = 60, MAX_W = 120;
+export const MIN_H = 15, MAX_H = 30;
+
 // One canonical high-score guard, shared by the Engine constructor (direct
 // API users) and loadHi() in bin/clawd.js (the saved file). A hand-edited
 // or corrupt hi used to poison the HUD: {"hi": 1e400} parses to Infinity
