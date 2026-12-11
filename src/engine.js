@@ -103,6 +103,14 @@ export class Engine {
     return this.paused || this.mode === 'title';
   }
 
+  // The duck pose is active: the duck timer is running and the crab is on
+  // the ground. One predicate for the sim (collision height) and the view
+  // (sprite choice), so the two can't disagree about what counts as
+  // ducking. The view additionally gates on mode === 'run' — a duck timer
+  // left running at death must not draw the duck pose on the game-over
+  // screen — but the base predicate is shared.
+  get ducking() { return this.duckT > 0 && this.y === 0; }
+
   // --- input --------------------------------------------------------------
 
   input(action) {
@@ -313,9 +321,8 @@ export class Engine {
   }
 
   _collides() {
-    const ducking = this.duckT > 0 && this.y === 0;
     const crabLo = Math.round(this.y);
-    const crabHi = crabLo + (ducking ? 1 : 2); // forgiving: only the lower body counts
+    const crabHi = crabLo + (this.ducking ? 1 : 2); // forgiving: only the lower body counts
     const cx0 = CRAB_X + 2, cx1 = CRAB_X + 8;
     for (const ob of this.obstacles) {
       const ox0 = ob.x + 0.4, ox1 = ob.x + ob.w - 0.4;

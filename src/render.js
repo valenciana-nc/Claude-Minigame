@@ -259,7 +259,7 @@ export class Renderer {
 
     // the runner - Clawd, or the Claude Code cloud skin
     const C = g.skin;
-    const ducking = g.duckT > 0 && g.y === 0 && g.mode === 'run';
+    const ducking = g.ducking && g.mode === 'run';
     let art;
     if (g.mode === 'dead') art = C.dead;
     else if (ducking) art = Math.floor(g.t * 8) % 2 ? C.duckA : C.duckB;
