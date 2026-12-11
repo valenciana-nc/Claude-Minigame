@@ -7,7 +7,7 @@
 
 import { COLORS, RESET } from './ansi.js';
 import { FLYERS, CLOUDS, TITLE, SUBTITLE } from './sprites.js';
-import { CRAB_X, NIGHT_EVERY } from './util.js';
+import { CRAB_X } from './util.js';
 
 function hash2(x, y) {
   let h = (x * 374761393 + y * 668265263) | 0;
@@ -135,7 +135,7 @@ export class Renderer {
   _drawStars() {
     const g = this.g;
     if (!g.night) return;
-    const phase = Math.floor(g.dist / NIGHT_EVERY);
+    const phase = g.nightPhase;
     // The star field depends only on the night phase and the grid size, so
     // cache it instead of re-hashing every sky cell on every frame (~2.5k
     // hash calls per frame at max size). Rebuilt when phase or size changes.

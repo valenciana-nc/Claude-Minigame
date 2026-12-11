@@ -90,7 +90,11 @@ export class Engine {
   }
 
   get score() { return Math.floor(this.dist / 5); }
-  get night() { return Math.floor(this.dist / NIGHT_EVERY) % 2 === 1; }
+  // Which day/night phase the run is in (0 = first day, 1 = first night,
+  // ...). The renderer keys its star-field cache by it, so it is the
+  // Engine's to define, not the view's to recompute from dist.
+  get nightPhase() { return Math.floor(this.dist / NIGHT_EVERY); }
+  get night() { return this.nightPhase % 2 === 1; }
   get difficulty() { return Math.min(1, this.dist / 2600); } // 0 → 1 over the first ~2.6k
 
   // True when no later tick can change the rendered frame, so the CLI can
