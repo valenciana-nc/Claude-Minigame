@@ -20,7 +20,9 @@ function test(name, fn) {
 function run(args, env = {}) {
   // A 9999-frame snapshot run prints ~15 MB; spawnSync's 1 MB default
   // maxBuffer would kill it, so allow plenty of headroom.
-  return spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } });
+  const merged = { ...process.env, ...env };
+  if (!('NO_COLOR' in env)) delete merged.NO_COLOR; // the outer shell's preference must not leak into color assertions
+  return spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: merged });
 }
 
 function frameCount(out) {
@@ -201,6 +203,17 @@ test('snapshot without --plain carries ANSI escapes', () => {
   assert.ok(r.stdout.includes('\x1b['), 'default snapshot output must carry ANSI codes');
 });
 
+test('NO_COLOR and TERM=dumb turn snapshot color off without --plain', () => {
+  // Degraded-terminal signals: NO_COLOR (any value) and TERM=dumb must
+  // suppress color the same way --plain does, or a terminal that cannot
+  // do truecolor gets escape soup with no way to opt out.
+  for (const env of [{ NO_COLOR: '1' }, { NO_COLOR: '' }, { TERM: 'dumb' }]) {
+    const r = run(['--snapshot', '1', '--seed', '7'], env);
+    assert.equal(r.status, 0);
+    assert.ok(!r.stdout.includes('\x1b['), `env ${JSON.stringify(env)} must produce plain frames`);
+  }
+});
+
 test('a clawd:// protocol arg is ignored', () => {
   // The protocol launcher can pass `clawd://play` as an argument; the
   // filter must drop it instead of letting it confuse flag parsing.
@@ -250,10 +263,10 @@ async function testAsync(name, fn) {
 // to a file: `exec` makes node take over the shell's pid, so the file holds
 // the game's pid. (A backgrounded game would lose its tty stdin — sh
 // redirects a background job's stdin from /dev/null — so no `&` + `wait`.)
-async function runPty({ setup = '', env = {}, act }) {
+async function runPty({ setup = '', env = {}, args = '', act }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-pty-'));
   const pidFile = path.join(dir, 'pid');
-  const child = spawn('script', ['-qec', `${setup}echo $$ > ${pidFile}; exec node ${CLI}`, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+  const child = spawn('script', ['-qec', `${setup}echo $$ > ${pidFile}; exec node ${CLI} ${args}`, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
   let out = '';
   child.stdout.on('data', (d) => { out += d.toString('utf8'); });
   child.stderr.on('data', (d) => { out += d.toString('utf8'); });
@@ -479,6 +492,24 @@ if (hasScript) {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  await testAsync('--plain turns interactive color off, not just snapshot color', async () => {
+    // --plain used to be wired only into snapshot mode: interactive play
+    // ignored it and always emitted truecolor. The alt-screen/title
+    // escapes still appear; the frame color escapes must not.
+    const r = await runPty({
+      setup: 'stty cols 100 rows 30; ',
+      args: '--plain',
+      act: async (child) => {
+        child.stdin.write(' '); // start the run so colored sprites would draw
+        await new Promise((r) => setTimeout(r, 500));
+        child.stdin.write('q');
+      },
+    });
+    assert.equal(r.status, 0, 'Q must exit 0 in --plain mode');
+    assert.ok(!r.out.includes('38;2'), '--plain frames must carry no truecolor escapes');
+    assert.ok(r.out.includes('thanks for playing'), 'quit must print the goodbye line');
   });
 
   await testAsync('the exact 61x16 minimum starts the game', async () => {

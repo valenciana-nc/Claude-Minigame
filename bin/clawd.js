@@ -47,7 +47,7 @@ if (flag('--help') || flag('-h')) {
   claude-run --snapshot N   render N frames of a bot run as plain text (debug/CI)
   claude-run --seed S       deterministic run
   claude-run --skin claude  play as the Claude Code cloud instead of the crab
-  claude-run --plain        no colors
+  claude-run --plain        no colors (NO_COLOR / TERM=dumb also work)
 
   legacy: clawd run also works
 
@@ -71,6 +71,12 @@ function saveHi(hi) {
 
 const seed = Number(opt('--seed', Date.now() % 2 ** 31));
 const skin = String(opt('--skin', 'clawd')).toLowerCase() === 'claude' ? 'claude' : 'clawd';
+// One color decision for both modes. --plain used to reach only the
+// snapshot: interactive play ignored it and always emitted truecolor,
+// so a terminal (or user) that cannot do color had no way to say so.
+// NO_COLOR (presence, any value, per no-color.org) and TERM=dumb are
+// the standard degraded-terminal signals and count the same way.
+const useColor = !flag('--plain') && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb';
 
 // ---------- snapshot mode: headless bot run, prints frames ----------
 // Lives in src/snapshot.js: the CLI's top level reads as arg parsing →
@@ -83,7 +89,7 @@ if (flag('--snapshot')) {
     seed,
     hi: loadHi(),
     skin,
-    color: !flag('--plain'),
+    color: useColor,
   });
 }
 
@@ -286,7 +292,7 @@ timer = setInterval(() => {
   // lastWasStatic === false means the state just became static (e.g. the
   // pause key was just pressed), so the transition frame still renders.
   if (game.isFrameStatic && lastRows !== null && lastWasStatic) return;
-  const rows = game.renderRows();
+  const rows = game.renderRows({ color: useColor });
   // Synchronized output (DEC 2026, src/ansi.js): a supporting terminal
   // paints the whole frame atomically instead of mid-write, so the 40 fps
   // redraw can't tear. Diffed-out frames emit nothing, markers included.
