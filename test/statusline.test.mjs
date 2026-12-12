@@ -52,4 +52,24 @@ test('malformed JSON and empty input fall back to defaults', () => {
   }
 });
 
+test('a null or non-object payload falls back to defaults instead of crashing', () => {
+  // `null` is valid JSON, so it survived the parse guard and then died on
+  // `d.model` (exit 1, blank statusline). Same for a non-string model,
+  // which printed "[object Object]", and for control characters in a
+  // name/dir, which must not smuggle escape sequences into the terminal.
+  for (const input of ['null', '42', '"hi"', '[1,2]', 'true']) {
+    const r = run(input);
+    assert.equal(r.status, 0, `input ${input} must exit 0`);
+    assert.equal(r.stderr, '', 'no stack trace may leak onto stderr');
+    assert.ok(r.stdout.includes('Claude'), 'the model fallback must still print');
+  }
+  const obj = run(JSON.stringify({ model: { display_name: { nested: 'x' } }, cwd: '/home/abel/limitles' }));
+  assert.equal(obj.status, 0);
+  assert.ok(obj.stdout.includes('Claude | limitles'), 'a non-string model must fall back, not print [object Object]');
+  const esc = run(JSON.stringify({ model: { display_name: '\x1b[31mEVIL' }, cwd: '/tmp/\x1b[32mgreen' }));
+  assert.equal(esc.status, 0);
+  assert.ok(!esc.stdout.includes('\x1b[31m') && !esc.stdout.includes('\x1b[32m'),
+    'payload escape sequences must be stripped, not passed to the terminal');
+});
+
 console.log(`\n${passed} tests passed 📟`);

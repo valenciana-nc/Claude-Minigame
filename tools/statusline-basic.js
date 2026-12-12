@@ -9,11 +9,18 @@ process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
   let d = {};
   try { d = JSON.parse(raw); } catch { /* fall back to defaults */ }
-  const model = (d.model && d.model.display_name) || 'Claude';
+  // Valid JSON is not necessarily an object: `null` parses fine, then
+  // `d.model` threw and blanked the statusline. Anything that is not a
+  // plain object is just the defaults.
+  if (!d || typeof d !== 'object' || Array.isArray(d)) d = {};
   // The payload is untrusted input: a non-string dir used to crash the
   // statusline with `.split is not a function` (exit 1, blank line in
-  // Claude Code). Only a string is a directory; anything else is absent.
-  const str = (v) => (typeof v === 'string' ? v : '');
+  // Claude Code), and a non-string model printed "[object Object]".
+  // Only a string is a name/directory; anything else is absent. Control
+  // characters are stripped too, so a crafted name or directory cannot
+  // smuggle its own escape sequences into the terminal.
+  const str = (v) => (typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, '') : '');
+  const model = str(d.model && d.model.display_name) || 'Claude';
   const dir = (str(d.workspace && d.workspace.current_dir) || str(d.cwd)).split(/[\\/]/).pop();
 
   // CRAB: ctrl+click to play (requires the clawd:// protocol, see tools/install-protocol.ps1)
