@@ -282,6 +282,31 @@ test('an SS3 arrow plus the next press in one chunk both land', () => {
   assert.deepEqual(t.actions, ['jump', 'jump'], 'SS3 ↑ + SPACE in one chunk must jump twice');
 });
 
+test('a broken SS3 sequence drops the prefix and re-feeds the key', () => {
+  // ESC O only completes with a final byte (0x40-0x7e). Anything else
+  // breaks the sequence: the prefix is dropped and the character is fed
+  // again as fresh input, so the press that followed a stray ESC O is
+  // never swallowed by it. This was the one input.js branch no test hit.
+  const t = harness();
+  t.h.data('\x1bO '); // space is not a final byte: jump, not silence
+  assert.deepEqual(t.actions, ['jump'], 'SPACE after a broken SS3 must still jump');
+  t.h.data('\x1bO\x03'); // Ctrl+C likewise must still quit
+  assert.deepEqual(t.actions, ['jump', 'quit'], 'Ctrl+C after a broken SS3 must still quit');
+  // A fresh ESC after the prefix starts over as a lone ESC: buffered,
+  // then quit once the window elapses — not dropped with the prefix.
+  const u = harness();
+  u.h.data('\x1bO\x1b');
+  assert.deepEqual(u.actions, [], 'the re-fed ESC must buffer, not fire at once');
+  u.fireTimers();
+  assert.deepEqual(u.actions, ['quit'], 'the re-fed ESC must quit on timeout');
+  // And a partial SS3 that never completes is dropped on timeout, never
+  // treated as a lone-ESC quit (same rule as a partial CSI).
+  const v = harness();
+  v.h.data('\x1bO');
+  v.fireTimers();
+  assert.deepEqual(v.actions, [], 'a dangling ESC O must not quit the game');
+});
+
 test('a whole parameterized CSI in one chunk is ignored, not a quit', () => {
   // The split form was pinned, but the common case — ctrl+↑ arriving
   // whole as '\x1b[1;5A' — takes the same path with no test on it.
