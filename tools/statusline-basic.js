@@ -21,7 +21,10 @@ process.stdin.on('end', () => {
   // smuggle its own escape sequences into the terminal.
   const str = (v) => (typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, '') : '');
   const model = str(d.model && d.model.display_name) || 'Claude';
-  const dir = (str(d.workspace && d.workspace.current_dir) || str(d.cwd)).split(/[\\/]/).pop();
+  // filter(Boolean) before pop(): a trailing slash ("/home/abel/limitles/")
+  // otherwise makes the last segment empty and the dir silently vanishes
+  // from the line; a bare root ("/") has no segment and stays absent.
+  const dir = (str(d.workspace && d.workspace.current_dir) || str(d.cwd)).split(/[\\/]/).filter(Boolean).pop();
 
   // CRAB: ctrl+click to play (requires the clawd:// protocol, see tools/install-protocol.ps1)
   const ORANGE = '\x1b[38;2;217;119;87m', DIM = '\x1b[2m', RESET = '\x1b[0m';

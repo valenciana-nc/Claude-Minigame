@@ -72,4 +72,36 @@ test('a null or non-object payload falls back to defaults instead of crashing', 
     'payload escape sequences must be stripped, not passed to the terminal');
 });
 
+test('empty fields fall through the fallback chain instead of printing blanks', () => {
+  // Only the happy path and the crash paths were pinned: an empty
+  // display_name must fall back to "Claude" (not print a blank model),
+  // and an empty current_dir must fall through to cwd (not blank the
+  // dir). Windows paths split on backslashes the same way.
+  const empty = run(JSON.stringify({
+    model: { display_name: '' },
+    workspace: { current_dir: '' },
+    cwd: 'C:\\Users\\abel\\limitles',
+  }));
+  assert.equal(empty.status, 0);
+  assert.ok(empty.stdout.includes('Claude | limitles'),
+    'empty model/dir must fall back, Windows cwd must give its last segment: ' + empty.stdout);
+  // current_dir wins over cwd when both are present.
+  const both = run(JSON.stringify({
+    workspace: { current_dir: '/home/abel/from-workspace' },
+    cwd: '/home/abel/from-cwd',
+  }));
+  assert.ok(both.stdout.includes('from-workspace') && !both.stdout.includes('from-cwd'),
+    'workspace.current_dir must take precedence over cwd');
+  // A trailing slash must not blank the dir: the last real segment is
+  // still the directory name. A bare root has no segment and prints
+  // the model alone, with no dangling separator.
+  const trailing = run(JSON.stringify({ cwd: '/home/abel/limitles/' }));
+  assert.ok(trailing.stdout.includes('Claude | limitles'),
+    'a trailing slash must keep the last dir segment: ' + trailing.stdout);
+  const root = run(JSON.stringify({ cwd: '/' }));
+  assert.equal(root.status, 0);
+  assert.ok(root.stdout.includes('Claude  ') && !root.stdout.includes('Claude |'),
+    'a root dir must print the model alone, no dangling separator: ' + root.stdout);
+});
+
 console.log(`\n${passed} tests passed 📟`);
