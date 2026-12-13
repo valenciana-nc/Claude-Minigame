@@ -589,6 +589,23 @@ await testAsync('a snapshot piped to a closed reader exits 0 with no stack trace
   if (child.exitCode === null) child.kill('SIGKILL');
 });
 
+test('a snapshot write error that is not EPIPE surfaces instead of exiting 0', () => {
+  // The closed-pipe case above exits 0 quietly, but only EPIPE gets that
+  // treatment: any other write failure (disk full, I/O error) must throw,
+  // or a snapshot redirected to a full disk would report success having
+  // written nothing. /dev/full fails every write with ENOSPC.
+  if (!fs.existsSync('/dev/full')) { console.log('  -- skipped: /dev/full unavailable'); return; }
+  const fd = fs.openSync('/dev/full', 'w');
+  try {
+    const r = spawnSync(process.execPath, [CLI, '--snapshot', '2', '--plain', '--seed', '7'],
+      { encoding: 'utf8', stdio: ['ignore', fd, 'pipe'] });
+    assert.notEqual(r.status, 0, 'ENOSPC must not exit 0 like a closed pipe does');
+    assert.ok(r.stderr.includes('ENOSPC'), 'the real write error must surface: ' + r.stderr.slice(0, 200));
+  } finally {
+    fs.closeSync(fd);
+  }
+});
+
 test('a terminal smaller than 61x16 is refused with a clear message', () => {
   if (!hasScript) { console.log('  -- skipped: `script` unavailable'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-small-'));
