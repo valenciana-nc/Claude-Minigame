@@ -392,6 +392,20 @@ if (hasScript) {
     }
   });
 
+  await testAsync('kitty CSI 27u (ESC) quits, and the keyboard mode is popped', async () => {
+    // Startup pushes the kitty disambiguate flag (CSI >1u); a supporting
+    // terminal then sends ESC as CSI 27u, which must quit like the legacy
+    // byte did, and cleanup must pop the mode (CSI <u) before leaving
+    // the alt screen so the shell does not inherit CSI-u encoding.
+    const r = await runPty({ act: async (child) => { child.stdin.write('\x1b[27u'); } });
+    assert.equal(r.status, 0, 'CSI 27u must exit 0 under the pty');
+    assert.ok(r.out.includes('\x1b[>1u'), 'startup must push the kitty keyboard flag');
+    assert.ok(r.out.includes('thanks for playing'), 'quit must print the goodbye line');
+    assert.ok(r.out.indexOf('\x1b[<u') !== -1
+      && r.out.indexOf('\x1b[<u') < r.out.lastIndexOf('\x1b[?1049l'),
+    'cleanup must pop the kitty keyboard mode before leaving the alt screen');
+  });
+
   await testAsync('SIGTERM restores the terminal instead of stranding it', async () => {
     // SIGTERM/SIGHUP bypass the normal exit path like SIGQUIT did; only
     // the SIGQUIT handler was pinned, so a plain `kill` could still leave

@@ -33,8 +33,22 @@ export const COLORS = {
 // and simply never send the events — the old behavior. The reset must
 // precede leaving the alt screen, or the shell inherits focus events it
 // never asked for (they would arrive as stray CSI I/O at the prompt).
-export const altScreenOn = `${ESC}[?1049h${ESC}[?1004h${ESC}[?25l${ESC}[2J${ESC}[H`;
-export const altScreenOff = `${ESC}[?1004l${ESC}[?1049l${ESC}[?25h`;
+//
+// The kitty keyboard protocol's disambiguate flag (CSI >1u, a push onto
+// the terminal's keyboard-mode stack) rides along the same way: a
+// supporting terminal (kitty, Ghostty, WezTerm, foot, recent Konsole)
+// then reports ESC as CSI 27u and Ctrl chords as CSI <code>;5u instead
+// of ambiguous legacy bytes, so ESC quits instantly with no 50 ms
+// disambiguation window and Alt+key no longer reads as ESC-then-key.
+// Plain text and arrows keep their legacy forms under flag 1, and
+// terminals without the protocol ignore the push entirely — the input
+// handler accepts both encodings, so nothing changes there. The pop
+// (CSI <u) must precede leaving the alt screen, per the spec, or the
+// shell inherits CSI-u encoding it never asked for. Bundling push/pop
+// into these two constants keeps every entry/exit path (startup,
+// cleanup, Ctrl+Z suspend, SIGCONT resume) balanced by construction.
+export const altScreenOn = `${ESC}[?1049h${ESC}[?1004h${ESC}[>1u${ESC}[?25l${ESC}[2J${ESC}[H`;
+export const altScreenOff = `${ESC}[<u${ESC}[?1004l${ESC}[?1049l${ESC}[?25h`;
 export const clear = `${ESC}[2J`;
 
 // Row-level frame diff — the cheap half of the buffer-diffing terminal UIs

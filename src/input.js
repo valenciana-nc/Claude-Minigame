@@ -55,6 +55,25 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
     // from the SS3 arrows above: those are ESC O A, this is ESC [ O.
     if (key === '\x1b[I') return void onAction('focusIn');
     if (key === '\x1b[O') return void onAction('focusOut');
+    // Kitty keyboard protocol (flag 1 pushed in src/ansi.js): keys with
+    // no unambiguous legacy byte arrive as CSI <code>;<mods>u, mods =
+    // 1 + bitmask (shift 1, alt 2, ctrl 4, super 8, caps 64, num 128).
+    // Only the chords the game already acts on are mapped, with the same
+    // meaning as their legacy bytes: ESC (27, no ctrl/alt/super — Ctrl+[
+    // is 91;5u now and must NOT quit), Ctrl+C, Ctrl+Z, and space (32;
+    // shift+space is 32;2u, plain space still arrives as text). Alt+q
+    // (113;3u) is ignored instead of reading as ESC-then-q and quitting.
+    const csiU = key.match(/^\x1b\[(\d+)(?:;(\d+)(?::\d+)?)?u$/);
+    if (csiU) {
+      const code = Number(csiU[1]);
+      const mods = (csiU[2] ? Number(csiU[2]) : 1) - 1;
+      const ctrl = mods & 4, alt = mods & 2, sup = mods & 8;
+      if (code === 27 && !ctrl && !alt && !sup) return void onAction('quit');
+      if (code === 99 && ctrl) return void onAction('quit');    // Ctrl+C
+      if (code === 122 && ctrl) return void onAction('suspend'); // Ctrl+Z
+      if (code === 32 && !ctrl && !alt && !sup) return void onAction('jump');
+      return; // any other CSI-u key is not a game key
+    }
     if (key === 'r' || key === 'R') return void onAction('restart');
     // unknown keys are ignored
   }

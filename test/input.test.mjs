@@ -397,4 +397,38 @@ test('focus in/out events map to their own actions, split or whole', () => {
   assert.equal(t.pendingTimers(), 0);
 });
 
+test('kitty CSI-u keys act like their legacy bytes, without the ESC window', () => {
+  // Flag 1 (pushed in src/ansi.js): ESC is CSI 27u — unambiguous, so it
+  // quits immediately instead of buffering for the split-sequence
+  // window. Ctrl+C / Ctrl+Z / shift+space likewise keep their meaning.
+  const t = harness();
+  t.h.data('\x1b[27u');
+  assert.deepEqual(t.actions, ['quit'], 'CSI 27u must quit at once');
+  assert.equal(t.pendingTimers(), 0, 'an unambiguous ESC needs no buffering');
+  t.h.data('\x1b[99;5u');  // Ctrl+C
+  t.h.data('\x1b[122;5u'); // Ctrl+Z
+  t.h.data('\x1b[32;2u');  // shift+space
+  assert.deepEqual(t.actions, ['quit', 'quit', 'suspend', 'jump']);
+  // Split across chunks it still recombines, like any CSI sequence.
+  const u = harness();
+  u.h.data('\x1b[2');
+  u.h.data('7u');
+  assert.deepEqual(u.actions, ['quit'], 'a split CSI 27u must still quit');
+});
+
+test('kitty chords that are not game keys stay ignored', () => {
+  // The point of disambiguation: Alt+q used to arrive as ESC+q and quit
+  // (buffered ESC, then q); as CSI 113;3u it is just an unknown chord.
+  // Ctrl+[ (91;5u) is likewise no longer indistinguishable from ESC.
+  const t = harness();
+  t.h.data('\x1b[113;3u'); // Alt+q
+  t.h.data('\x1b[91;5u');  // Ctrl+[
+  t.h.data('\x1b[113;5u'); // Ctrl+q
+  t.h.data('\x1b[13u');    // Enter in CSI-u form
+  assert.deepEqual(t.actions, [], 'non-game CSI-u chords must not act');
+  t.fireTimers();
+  assert.deepEqual(t.actions, []);
+  assert.equal(t.pendingTimers(), 0);
+});
+
 console.log(`\n${passed} tests passed ⌨️`);
