@@ -1,6 +1,6 @@
 // Headless ANSI toolkit tests. Run: npm test
 import assert from 'node:assert/strict';
-import { diffRows, setTitle, syncFrame } from '../src/ansi.js';
+import { altScreenOff, altScreenOn, diffRows, setTitle, syncFrame } from '../src/ansi.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -80,6 +80,15 @@ test('setTitle wraps the title and strips control characters', () => {
   assert.equal(setTitle('Claude Runner'), '\x1b]0;Claude Runner\x07');
   assert.equal(setTitle('a\x1bb\x7fc'), '\x1b]0;abc\x07', 'ESC and DEL must be stripped');
   assert.equal(setTitle('a\nb'), '\x1b]0;ab\x07', 'newlines must be stripped');
+});
+
+test('alt screen entry enables focus reporting; exit disables it first', () => {
+  // DEC 1004 focus events let the CLI auto-pause on alt-tab. The reset
+  // must come before leaving the alt screen, or the shell inherits
+  // focus events as stray CSI I/O at the prompt. Literal expectations,
+  // same rule as the diffRows test above.
+  assert.equal(altScreenOn, '\x1b[?1049h\x1b[?1004h\x1b[?25l\x1b[2J\x1b[H');
+  assert.equal(altScreenOff, '\x1b[?1004l\x1b[?1049l\x1b[?25h');
 });
 
 console.log(`\n${passed} tests passed 🎨`);

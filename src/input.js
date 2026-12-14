@@ -49,6 +49,12 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
     if (key === ' ' || key === '\x1b[A' || key === '\x1bOA' || key === 'w' || key === 'W') return void onAction('jump');
     if (key === '\x1b[B' || key === '\x1bOB' || key === 's' || key === 'S') return void onAction('duck');
     if (key === 'p' || key === 'P') return void onAction('pause');
+    // Focus reporting (DEC 1004, enabled in src/ansi.js): CSI I / CSI O
+    // when the terminal window gains/loses keyboard focus. Not keys —
+    // the CLI auto-pauses on focus-out and resumes on focus-in. Distinct
+    // from the SS3 arrows above: those are ESC O A, this is ESC [ O.
+    if (key === '\x1b[I') return void onAction('focusIn');
+    if (key === '\x1b[O') return void onAction('focusOut');
     if (key === 'r' || key === 'R') return void onAction('restart');
     // unknown keys are ignored
   }

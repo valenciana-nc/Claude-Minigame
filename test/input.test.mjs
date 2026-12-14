@@ -380,4 +380,21 @@ test('unknown keys are ignored', () => {
   assert.deepEqual(t.actions, []);
 });
 
+test('focus in/out events map to their own actions, split or whole', () => {
+  // DEC 1004: CSI I / CSI O as the terminal window gains/loses focus.
+  // CSI O must not be confused with the SS3 prefix ESC O (arrow keys),
+  // and a split focus event must recombine like any other sequence.
+  const t = harness();
+  t.h.data('\x1b[O');
+  t.h.data('\x1b[I');
+  assert.deepEqual(t.actions, ['focusOut', 'focusIn']);
+  t.h.data('\x1b');
+  t.h.data('[O');
+  assert.deepEqual(t.actions, ['focusOut', 'focusIn', 'focusOut'],
+    'a split focus-out must not become a quit');
+  t.fireTimers();
+  assert.deepEqual(t.actions, ['focusOut', 'focusIn', 'focusOut']);
+  assert.equal(t.pendingTimers(), 0);
+});
+
 console.log(`\n${passed} tests passed ⌨️`);

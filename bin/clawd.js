@@ -142,6 +142,12 @@ let lastWasStatic = false;
 // instead of frames until the terminal grows back.
 let tooSmall = false;
 let pausedByShrink = false;
+// Auto-pause on focus loss (DEC 1004, src/ansi.js): alt-tabbing away
+// mid-run used to leave the crab running blind until it died. Only a
+// pause this flag caused is undone on focus-in — a manual P pause made
+// before alt-tabbing stays paused when the player comes back.
+let pausedByFocus = false;
+let focused = true;
 // Suspended via Ctrl+Z, but the process never actually stopped: SIGTSTP
 // only stops the process where the terminal has job control, and without
 // it the shell never takes the terminal back — so the game must not keep
@@ -213,6 +219,21 @@ const keys = createKeyHandler({
       process.kill(process.pid, 'SIGTSTP');
       return;
     }
+    if (action === 'focusOut') {
+      focused = false;
+      if (game.mode === 'run' && !game.paused) { game.paused = true; pausedByFocus = true; }
+      return;
+    }
+    if (action === 'focusIn') {
+      focused = true;
+      // Hand the pause to the shrink guard if the terminal is still too
+      // small — regrowing is what may unpause then, not this focus-in.
+      if (pausedByFocus) {
+        if (tooSmall) pausedByShrink = true; else game.paused = false;
+        pausedByFocus = false;
+      }
+      return;
+    }
     game.input(action);
   },
 });
@@ -239,7 +260,12 @@ process.stdout.on('resize', () => {
   }
   if (tooSmall) {
     tooSmall = false;
-    if (pausedByShrink) { game.paused = false; pausedByShrink = false; }
+    // Regrowing while unfocused must not unpause blind: hand the pause
+    // to the focus guard, so focus-in is what resumes the run.
+    if (pausedByShrink) {
+      if (focused) game.paused = false; else pausedByFocus = true;
+      pausedByShrink = false;
+    }
   }
   game.resize(cols - 1, rows - 1);
   process.stdout.write(clear);

@@ -26,8 +26,15 @@ export const COLORS = {
   S: `${ESC}[2;36m`,                   // night stars
 };
 
-export const altScreenOn = `${ESC}[?1049h${ESC}[?25l${ESC}[2J${ESC}[H`;
-export const altScreenOff = `${ESC}[?1049l${ESC}[?25h`;
+// Focus reporting (DEC 1004) rides with the alt screen: a supporting
+// terminal sends CSI I / CSI O as its window gains/loses keyboard focus,
+// so the CLI can auto-pause a run the player alt-tabbed away from instead
+// of letting the crab die unseen. Terminals without it ignore the mode
+// and simply never send the events — the old behavior. The reset must
+// precede leaving the alt screen, or the shell inherits focus events it
+// never asked for (they would arrive as stray CSI I/O at the prompt).
+export const altScreenOn = `${ESC}[?1049h${ESC}[?1004h${ESC}[?25l${ESC}[2J${ESC}[H`;
+export const altScreenOff = `${ESC}[?1004l${ESC}[?1049l${ESC}[?25h`;
 export const clear = `${ESC}[2J`;
 
 // Row-level frame diff — the cheap half of the buffer-diffing terminal UIs

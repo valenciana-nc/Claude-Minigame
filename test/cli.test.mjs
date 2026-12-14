@@ -354,6 +354,44 @@ if (hasScript) {
     assert.ok(r.out.includes('\x1b[?1049l'), 'cleanup must leave the alt screen on quit');
   });
 
+  await testAsync('focus-out auto-pauses a run and focus-in resumes it', async () => {
+    // DEC 1004 focus reporting: alt-tabbing away mid-run used to leave
+    // the crab running blind until it died. CSI O must pause (PAUSED on
+    // screen, frames stop), CSI I must resume only that auto-pause, and
+    // quitting must hand focus reporting back (?1004l) with the screen.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-pty-'));
+    const pidFile = path.join(dir, 'pid');
+    const child = spawn('script', ['-qec', `echo $$ > ${pidFile}; exec node ${CLI}`, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { out += d.toString('utf8'); });
+    try {
+      const started = await waitFor(() => out.includes('\x1b[?1049h') && fs.existsSync(pidFile));
+      assert.ok(started, 'the game must enter the alt screen under the pty');
+      assert.ok(out.includes('\x1b[?1004h'), 'startup must enable focus reporting');
+      const syncMarkers = () => (out.match(/\x1b\[\?2026h/g) || []).length;
+      child.stdin.write(' '); // start the run, so frames are actually flowing
+      await waitFor(() => syncMarkers() > 3, 5000);
+      child.stdin.write('\x1b[O'); // focus out
+      const paused = await waitFor(() => strip(out).includes('P A U S E D'), 5000);
+      assert.ok(paused, 'focus-out must show the PAUSED screen');
+      const frozen = syncMarkers();
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(syncMarkers(), frozen, 'no frames may be emitted while focus-paused');
+      child.stdin.write('\x1b[I'); // focus in: resumes the auto-pause
+      const resumed = await waitFor(() => syncMarkers() > frozen, 5000);
+      assert.ok(resumed, 'focus-in must resume a focus-paused run');
+      child.stdin.write('q');
+      const exited = await waitFor(() => child.exitCode !== null, 5000);
+      assert.ok(exited, 'the game must still quit cleanly after a focus cycle');
+      assert.equal(child.exitCode, 0);
+      assert.ok(out.includes('\x1b[?1004l'), 'cleanup must disable focus reporting');
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   await testAsync('SIGTERM restores the terminal instead of stranding it', async () => {
     // SIGTERM/SIGHUP bypass the normal exit path like SIGQUIT did; only
     // the SIGQUIT handler was pinned, so a plain `kill` could still leave
