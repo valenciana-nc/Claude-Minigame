@@ -234,6 +234,16 @@ const keys = createKeyHandler({
       }
       return;
     }
+    // Manual pause/restart takes ownership of the pause state: an
+    // auto-pause flag left set would later undo a manual pause — focus
+    // out auto-pauses, R restarts, P pauses by hand, then focus-in
+    // "resumed" the auto-pause and unpaused the manual one (same via
+    // shrink + P + P + regrow). The player touching P/R means the guards
+    // no longer own whatever pause comes next.
+    if (action === 'pause' || action === 'restart') {
+      pausedByFocus = false;
+      pausedByShrink = false;
+    }
     game.input(action);
   },
 });

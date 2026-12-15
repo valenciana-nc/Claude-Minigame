@@ -392,6 +392,47 @@ if (hasScript) {
     }
   });
 
+  await testAsync('focus-in must not undo a manual pause made after an auto-pause', async () => {
+    // The auto-pause ownership flag used to outlive manual control:
+    // focus-out auto-pauses, R restarts, P pauses by hand — then the
+    // focus-in "resumed" the stale auto-pause and unpaused the manual
+    // one. P/R must clear the guards' ownership.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-pty-'));
+    const pidFile = path.join(dir, 'pid');
+    const child = spawn('script', ['-qec', `echo $$ > ${pidFile}; exec node ${CLI}`, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { out += d.toString('utf8'); });
+    try {
+      const started = await waitFor(() => out.includes('\x1b[?1049h') && fs.existsSync(pidFile));
+      assert.ok(started, 'the game must enter the alt screen under the pty');
+      const syncMarkers = () => (out.match(/\x1b\[\?2026h/g) || []).length;
+      child.stdin.write(' '); // start the run
+      await waitFor(() => syncMarkers() > 3, 5000);
+      child.stdin.write('\x1b[O'); // focus out: auto-pause
+      const paused = await waitFor(() => strip(out).includes('P A U S E D'), 5000);
+      assert.ok(paused, 'focus-out must auto-pause');
+      child.stdin.write('r'); // restart by hand
+      await new Promise((r) => setTimeout(r, 300));
+      child.stdin.write('p'); // manual pause
+      await new Promise((r) => setTimeout(r, 400));
+      const frozen = syncMarkers();
+      child.stdin.write('\x1b[I'); // focus in: must not undo the manual pause
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(syncMarkers(), frozen, 'focus-in must not unpause a manual pause');
+      child.stdin.write('p'); // manual resume still works
+      const resumed = await waitFor(() => syncMarkers() > frozen, 5000);
+      assert.ok(resumed, 'P must still resume the manual pause');
+      child.stdin.write('q');
+      const exited = await waitFor(() => child.exitCode !== null, 5000);
+      assert.ok(exited, 'the game must still quit cleanly');
+      assert.equal(child.exitCode, 0);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   await testAsync('kitty CSI 27u (ESC) quits, and the keyboard mode is popped', async () => {
     // Startup pushes the kitty disambiguate flag (CSI >1u); a supporting
     // terminal then sends ESC as CSI 27u, which must quit like the legacy
