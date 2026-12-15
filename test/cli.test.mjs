@@ -496,6 +496,51 @@ if (hasScript) {
     assert.equal(warnings, 1, `the too-small line must be written once on the transition (saw ${warnings})`);
   });
 
+  await testAsync('shrinking during Ctrl+Z freezes on resume instead of wrapping frames', async () => {
+    // Resize events while suspended are dropped (painting would wipe the
+    // shell's screen), and SIGCONT never re-read the size — so a terminal
+    // shrunk during Ctrl+Z came back rendering full frames into the
+    // too-small window, crab running blind. Resume must re-apply the
+    // size: too-small line, no frames, regrow resumes.
+    if (!fs.existsSync('/proc/self/fd')) { console.log('  -- skipped: no /proc to find the pty'); return; }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-pty-'));
+    const pidFile = path.join(dir, 'pid');
+    const child = spawn('script', ['-qec', `stty cols 100 rows 30; echo $$ > ${pidFile}; exec node ${CLI}`, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { out += d.toString('utf8'); });
+    try {
+      const started = await waitFor(() => out.includes('\x1b[?1049h') && fs.existsSync(pidFile));
+      assert.ok(started, 'the game must enter the alt screen under the pty');
+      const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+      const pts = fs.readlinkSync(`/proc/${pid}/fd/0`);
+      const syncMarkers = () => (out.match(/\x1b\[\?2026h/g) || []).length;
+      child.stdin.write(' '); // start the run
+      await waitFor(() => syncMarkers() > 3, 5000);
+      child.stdin.write('\x1a'); // Ctrl+Z
+      const suspended = await waitFor(() => out.includes('\x1b[?1049l'), 5000);
+      assert.ok(suspended, 'Ctrl+Z must restore the terminal');
+      spawnSync('sh', ['-c', `stty cols 40 rows 10 < ${pts}`], { encoding: 'utf8' });
+      await new Promise((r) => setTimeout(r, 300)); // let the dropped resize event land
+      process.kill(pid, 'SIGCONT');
+      const warned = await waitFor(() => out.includes('too small'), 5000);
+      assert.ok(warned, 'resuming into a too-small terminal must show the warning, not frames');
+      const frozen = syncMarkers();
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(syncMarkers(), frozen, 'no frames may be emitted while too small after resume');
+      spawnSync('sh', ['-c', `stty cols 80 rows 24 < ${pts}`], { encoding: 'utf8' });
+      const resumed = await waitFor(() => syncMarkers() > frozen, 5000);
+      assert.ok(resumed, 'regrowing after resume must restart the frames');
+      child.stdin.write('q');
+      const exited = await waitFor(() => child.exitCode !== null, 5000);
+      assert.ok(exited, 'the game must still quit cleanly');
+      assert.equal(child.exitCode, 0);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   await testAsync('pressing P while too small must not unfreeze the sim', async () => {
     // The too-small return used to sit after tick(), so it only skipped the
     // render: P toggled the shrink handler's pause flag off and the crab kept

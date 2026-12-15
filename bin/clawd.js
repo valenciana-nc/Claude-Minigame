@@ -239,10 +239,16 @@ const keys = createKeyHandler({
 });
 process.stdin.on('data', (key) => keys.data(key));
 
-process.stdout.on('resize', () => {
-  // Suspended but never stopped: don't wipe the shell's main screen with
-  // a clear or a too-small line while the game is meant to be frozen.
-  if (suspended) return;
+// Apply the terminal's current size: shrink-freeze, regrow hand-off, or
+// a plain resize+clear. Called from the resize event and from SIGCONT —
+// a resize that happens while suspended is dropped by the handler below
+// (painting then would wipe the shell's screen), so resume must re-read
+// the size itself or a terminal shrunk during Ctrl+Z comes back rendering
+// full frames into a too-small window, crab running blind. `redraw`
+// forces the too-small line out again even when already small: SIGCONT
+// re-enters the alt screen with a clear, which wipes the warning line
+// while the interval stays silent, leaving a blank frozen screen.
+function applySize(redraw = false) {
   const cols = process.stdout.columns, rows = process.stdout.rows;
   // Shrunk below the minimum mid-game: freeze instead of wrapping
   // 60-wide frames into garbage. A 0x0 size is "unknown", not small —
@@ -250,9 +256,12 @@ process.stdout.on('resize', () => {
   // later resize with a real size fixes it up. The line is written once,
   // on the transition: the interval below stays silent while tooSmall.
   if (isTooSmall(cols, rows)) {
-    if (!tooSmall) {
+    const entered = !tooSmall;
+    if (entered) {
       tooSmall = true;
       if (game.mode === 'run' && !game.paused) { game.paused = true; pausedByShrink = true; }
+    }
+    if (entered || redraw) {
       process.stdout.write(`${clear}\x1b[Htoo small — enlarge to ${MIN_COLS}x${MIN_ROWS}\r\n`);
       lastRows = null;
     }
@@ -270,6 +279,14 @@ process.stdout.on('resize', () => {
   game.resize(cols - 1, rows - 1);
   process.stdout.write(clear);
   lastRows = null;
+}
+
+process.stdout.on('resize', () => {
+  // Suspended but never stopped: don't wipe the shell's main screen with
+  // a clear or a too-small line while the game is meant to be frozen.
+  // SIGCONT re-reads the size via applySize(), so nothing is lost.
+  if (suspended) return;
+  applySize();
 });
 
 process.stdin.on('error', shutdown);
@@ -291,6 +308,10 @@ process.on('SIGCONT', () => {
   process.stdout.write(setTitle(APP_TITLE) + altScreenOn);
   lastRows = null;
   last = Date.now();
+  // The terminal may have been resized while suspended — those resize
+  // events were dropped above, so re-apply the size now (redraw: the
+  // alt-screen clear just wiped any too-small line).
+  applySize(true);
 });
 timer = setInterval(() => {
   // Suspended via Ctrl+Z but never stopped (no job control): freeze the
