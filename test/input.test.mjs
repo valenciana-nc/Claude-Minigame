@@ -431,4 +431,23 @@ test('kitty chords that are not game keys stay ignored', () => {
   assert.equal(t.pendingTimers(), 0);
 });
 
+test('bracketed paste contents are swallowed, not played as keys', () => {
+  // DEC 2004 (enabled in src/ansi.js): without it a paste arrived as
+  // plain keystrokes — pasted 'q' quit, pasted spaces jumped. Between
+  // CSI 200~ and CSI 201~ nothing is a key, even ESC sequences and a
+  // near-miss terminator inside the content; keys work again after.
+  const t = harness();
+  t.h.data('\x1b[200~quit now \x1b[A\x03\x1a p r s\x1b[201~');
+  assert.deepEqual(t.actions, [], 'pasted text must not act');
+  t.h.data(' ');
+  assert.deepEqual(t.actions, ['jump'], 'keys must work after the paste ends');
+  // Terminator split across chunks, content with a broken near-match.
+  const u = harness();
+  u.h.data('\x1b[200~q\x1b[20x q');
+  u.h.data('\x1b[20');
+  u.h.data('1~q');
+  assert.deepEqual(u.actions, ['quit'], 'only the real terminator ends the paste, then q quits');
+  assert.equal(u.pendingTimers(), 0);
+});
+
 console.log(`\n${passed} tests passed ⌨️`);

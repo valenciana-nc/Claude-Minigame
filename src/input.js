@@ -17,6 +17,14 @@
 export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout } = {}) {
   let pending = null; // timeout id while a lone ESC / partial sequence is buffered
   let buf = '';       // buffered ESC or partial sequence (e.g. '\x1b[')
+  // Bracketed paste (DEC 2004, enabled in src/ansi.js): between CSI 200~
+  // and CSI 201~ every character is pasted text, not a keypress — a
+  // pasted 'q' used to quit and pasted spaces jumped. Swallow the whole
+  // paste, tracking how much of the terminator has matched so far (it
+  // can split across chunks, and paste content can contain ESC).
+  let pasting = false;
+  let pasteMatch = 0;
+  const PASTE_END = '\x1b[201~';
   // Longest real key sequence is about a dozen chars (mouse reports,
   // kitty keyboard protocol); the game only ever completes arrows and
   // SS3 keys, so anything past this is a broken terminal or garbage
@@ -55,6 +63,7 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
     // from the SS3 arrows above: those are ESC O A, this is ESC [ O.
     if (key === '\x1b[I') return void onAction('focusIn');
     if (key === '\x1b[O') return void onAction('focusOut');
+    if (key === '\x1b[200~') { pasting = true; pasteMatch = 0; return; }
     // Kitty keyboard protocol (flag 1 pushed in src/ansi.js): keys with
     // no unambiguous legacy byte arrive as CSI <code>;<mods>u, mods =
     // 1 + bitmask (shift 1, alt 2, ctrl 4, super 8, caps 64, num 128).
@@ -89,6 +98,17 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
   // is dropped — and the character itself is then fed again as fresh input,
   // so no keypress is ever lost to the sequence it followed.
   function feed(ch) {
+    if (pasting) {
+      // Only the exact terminator ends the paste; a partial match that
+      // breaks (paste content containing ESC[20x) restarts the match,
+      // with an ESC still counting as a possible terminator head.
+      if (ch === PASTE_END[pasteMatch]) {
+        if (++pasteMatch === PASTE_END.length) { pasting = false; pasteMatch = 0; }
+      } else {
+        pasteMatch = ch === '\x1b' ? 1 : 0;
+      }
+      return;
+    }
     if (buf === '') {
       if (ch === '\x1b') buf = '\x1b';
       else handle(ch);

@@ -47,8 +47,14 @@ export const COLORS = {
 // shell inherits CSI-u encoding it never asked for. Bundling push/pop
 // into these two constants keeps every entry/exit path (startup,
 // cleanup, Ctrl+Z suspend, SIGCONT resume) balanced by construction.
-export const altScreenOn = `${ESC}[?1049h${ESC}[?1004h${ESC}[>1u${ESC}[?25l${ESC}[2J${ESC}[H`;
-export const altScreenOff = `${ESC}[<u${ESC}[?1004l${ESC}[?1049l${ESC}[?25h`;
+// Bracketed paste (DEC 2004) rides along too: without it a paste into
+// the terminal arrives as plain keystrokes, so pasted text containing
+// 'q' quit the game and spaces jumped. With it the terminal wraps the
+// paste in CSI 200~ / CSI 201~ and src/input.js swallows the contents.
+// Reset before leaving the alt screen, like the modes above, or the
+// shell's own bracketed-paste setting is clobbered.
+export const altScreenOn = `${ESC}[?1049h${ESC}[?1004h${ESC}[?2004h${ESC}[>1u${ESC}[?25l${ESC}[2J${ESC}[H`;
+export const altScreenOff = `${ESC}[<u${ESC}[?2004l${ESC}[?1004l${ESC}[?1049l${ESC}[?25h`;
 export const clear = `${ESC}[2J`;
 
 // Row-level frame diff — the cheap half of the buffer-diffing terminal UIs

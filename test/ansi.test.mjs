@@ -83,13 +83,14 @@ test('setTitle wraps the title and strips control characters', () => {
 });
 
 test('alt screen entry enables focus reporting + kitty keys; exit undoes both first', () => {
-  // DEC 1004 focus events let the CLI auto-pause on alt-tab, and the
-  // kitty keyboard push (CSI >1u) makes ESC/Ctrl chords unambiguous.
-  // Both resets must come before leaving the alt screen, or the shell
-  // inherits focus events / CSI-u encoding it never asked for. Literal
-  // expectations, same rule as the diffRows test above.
-  assert.equal(altScreenOn, '\x1b[?1049h\x1b[?1004h\x1b[>1u\x1b[?25l\x1b[2J\x1b[H');
-  assert.equal(altScreenOff, '\x1b[<u\x1b[?1004l\x1b[?1049l\x1b[?25h');
+  // DEC 1004 focus events let the CLI auto-pause on alt-tab, the kitty
+  // keyboard push (CSI >1u) makes ESC/Ctrl chords unambiguous, and DEC
+  // 2004 bracketed paste keeps pasted text from acting as keystrokes.
+  // All resets must come before leaving the alt screen, or the shell
+  // inherits modes it never asked for. Literal expectations, same rule
+  // as the diffRows test above.
+  assert.equal(altScreenOn, '\x1b[?1049h\x1b[?1004h\x1b[?2004h\x1b[>1u\x1b[?25l\x1b[2J\x1b[H');
+  assert.equal(altScreenOff, '\x1b[<u\x1b[?2004l\x1b[?1004l\x1b[?1049l\x1b[?25h');
 });
 
 console.log(`\n${passed} tests passed 🎨`);
