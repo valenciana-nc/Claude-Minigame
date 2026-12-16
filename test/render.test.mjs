@@ -230,6 +230,37 @@ test('the row cache serves the same rows as a fresh renderer', () => {
   check(true);
 });
 
+test('dirty-row blanking serves the same rows as a fresh renderer', () => {
+  // _blank() only re-blanks rows the last frame touched and the flush
+  // skips comparing rows neither frame touched — a missed touch mark
+  // would leave a sprite ghosting on a row nothing redraws, and a stale
+  // shortcut after a shake frame would serve the pre-shake row. Drive a
+  // warm renderer through jumps (the crab vacates rows), a death shake,
+  // a restart, night, and resizes, checking every frame against a fresh
+  // Renderer (which blanks and flushes everything) on the same state.
+  const g = new Engine({ width: 119, height: 29, seed: 11 });
+  const check = (color = true) => {
+    assert.deepEqual(g.renderRows({ color }), new Renderer().renderRows(g, { color }),
+      'warm dirty-row renderer must match a fresh one');
+  };
+  check(); // title
+  g.input('jump');
+  for (let i = 0; i < 400; i++) {
+    if (i % 37 === 0) g.input('jump');
+    if (i % 53 === 0) g.input('duck');
+    g.tick(1 / 40);
+    if (g.mode === 'dead') { check(); g.input('restart'); }
+    check(i % 97 === 0 ? false : true); // occasional color flip
+  }
+  g.shakeT = 0.4; check(); // shake bypasses the row cache...
+  g.shakeT = 0; check();   // ...so the next flush must not trust it blindly
+  g.dist = 2500; check();  // night: stars touch new rows
+  g.dist = 0; check();     // day again: star rows must blank
+  g.resize(60, 15); check();
+  g.resize(119, 29); check();
+  g.input('pause'); check(); check(); // static frame, twice
+});
+
 test('an unknown color key renders plain instead of leaking "undefined" into the frame', () => {
   // flushRow() used to stringify COLORS[badKey]: a typo in a sprite's
   // color (or a bad skin) printed the literal word "undefined" across

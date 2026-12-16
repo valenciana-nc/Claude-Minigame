@@ -82,6 +82,22 @@ export class Renderer {
     this._prevCol = null;
     this._rowCache = null;
     this._rowCacheColor = null;
+    // Dirty-row tracking: which rows the previous frame's draw calls wrote
+    // to, and which rows this frame's have written to so far. A row neither
+    // frame touched is blank by construction (buffers start blank, every
+    // write marks its row), so _blank() only re-blanks rows the last frame
+    // touched and the flush only compares rows either frame touched —
+    // blanking and comparing all H rows was ~half the frame cost at max
+    // size (blanking alone 17µs of a ~47µs render at 119x29) for rows
+    // that are mostly empty sky; tracking touched rows cuts the render
+    // to ~27µs with byte-identical output.
+    // _rowCacheFresh is false after a shake frame: its flush bypasses the
+    // row cache, so the snapshot can lag the composed grid by a frame and
+    // the next no-shake flush must compare every row again before the
+    // untouched-row shortcut is safe.
+    this._touched = null;    // previous frame's touched rows (null: blank all)
+    this._curTouched = null; // this frame's, built up by the draw calls
+    this._rowCacheFresh = false;
     this.g = null; // engine being rendered; set for the duration of render()
   }
 
@@ -97,11 +113,21 @@ export class Renderer {
       this._prevCol = null;
       this._rowCache = null;
       this._rowCacheColor = null;
+      // The fresh buffers are blank and no row is known-untouched yet:
+      // the next render blanks (and compares) everything, then tracking
+      // takes over.
+      this._touched = null;
+      this._curTouched = new Array(H).fill(false);
+      this._rowCacheFresh = false;
     }
   }
 
-  _blank() {
+  // Erase last frame: only rows it touched can hold anything, the rest
+  // are still blank from construction or an earlier blanking. A null
+  // `prevTouched` (first frame, resize) blanks everything.
+  _blank(prevTouched) {
     for (let r = 0; r < this.g.H; r++) {
+      if (prevTouched && !prevTouched[r]) continue;
       this.grid[r].fill(' ');
       this.col[r].fill('');
     }
@@ -117,6 +143,7 @@ export class Renderer {
         if (ch === ' ') continue;
         const gx = Math.round(x) + i, gy = y + r;
         if (gx < 0 || gx >= this.g.W || gy < 0 || gy >= this.g.H) continue;
+        this._curTouched[gy] = true;
         if (ch === '.') { this.grid[gy][gx] = ' '; this.col[gy][gx] = ''; }
         else if (ch === '#' && accentKey) { this.grid[gy][gx] = '█'; this.col[gy][gx] = accentKey; }
         else { this.grid[gy][gx] = ch; this.col[gy][gx] = colorKey; }
@@ -153,6 +180,7 @@ export class Renderer {
     }
     for (const [r, c, ch] of this._stars.cells) {
       this.grid[r][c] = ch; this.col[r][c] = 'S';
+      this._curTouched[r] = true;
     }
   }
 
@@ -163,6 +191,7 @@ export class Renderer {
     // No row guard needed: resize() clamps H to 15..30, so groundRow - 6
     // is always >= 7 and this row is always on screen.
     const row = g.groundRow - 6;
+    this._curTouched[row] = true;
     const blocks = ' ▁▂▃▄▅';
     const key = g.night ? 'S' : 'E';
     for (let c = 0; c < g.W; c++) {
@@ -197,6 +226,7 @@ export class Renderer {
     for (const p of g.particles) {
       const gx = Math.round(p.x), gy = g.groundRow - Math.round(p.y);
       if (gx < 0 || gx >= g.W || gy < 0 || gy >= g.H) continue;
+      this._curTouched[gy] = true;
       this.grid[gy][gx] = p.char;
       this.col[gy][gx] = (p.color === 't' && p.life < p.max * 0.4) ? 'D' : p.color;
     }
@@ -222,6 +252,7 @@ export class Renderer {
       for (let c = g.W - k; c < g.W; c++) gc.chars[c] = hash2(c + dFloor, 11) % 13 === 0 ? '╌' : '▔';
       gc.dist = dFloor;
     }
+    this._curTouched[g.groundRow] = true;
     const ground = this.grid[g.groundRow], groundCol = this.col[g.groundRow];
     for (let c = 0; c < g.W; c++) {
       ground[c] = gc.chars[c];
@@ -237,7 +268,9 @@ export class Renderer {
     this.g = engine;
     this._ensureBuffers();
     const g = engine;
-    this._blank();
+    const prevTouched = this._touched, curTouched = this._curTouched;
+    curTouched.fill(false);
+    this._blank(prevTouched);
     const night = g.night;
 
     this._drawStars();
@@ -327,6 +360,16 @@ export class Renderer {
         this._rowCache = new Array(g.H);
       }
       for (let r = 0; r < g.H; r++) {
+        // Untouched by this frame and the last, with a fresh cache: the
+        // row is blank and the snapshot already holds that blank row, so
+        // the cached string is exact — skip the W-cell compare. (After a
+        // shake frame _rowCacheFresh is false and every row compares:
+        // the snapshot may still hold a sprite the shake frame erased.)
+        if (this._rowCacheFresh && this._rowCacheColor === color
+            && !curTouched[r] && !(prevTouched && prevTouched[r])) {
+          out.push(this._rowCache[r]);
+          continue;
+        }
         const chars = this.grid[r], keys = this.col[r];
         const pChars = this._prevGrid[r], pKeys = this._prevCol[r];
         let same = this._rowCacheColor === color;
@@ -345,6 +388,12 @@ export class Renderer {
         }
       }
       this._rowCacheColor = color;
+      this._rowCacheFresh = true;
+      // Rotate the dirty-row sets: this frame's touched rows are what the
+      // next frame must blank; the old set is reused as the next cur.
+      this._touched = curTouched;
+      this._curTouched = prevTouched && prevTouched.length === g.H
+        ? prevTouched : new Array(g.H).fill(false);
       return out;
     }
     for (let r = 0; r < g.H; r++) {
@@ -358,6 +407,13 @@ export class Renderer {
       }
       out.push(flushRow(chars, keys, color));
     }
+    // The composed grid is real even though the flush bypassed the row
+    // cache, so the dirty-row sets still rotate — but the cache snapshot
+    // now lags a frame, which _rowCacheFresh records for the next flush.
+    this._rowCacheFresh = false;
+    this._touched = curTouched;
+    this._curTouched = prevTouched && prevTouched.length === g.H
+      ? prevTouched : new Array(g.H).fill(false);
     return out;
   }
 
