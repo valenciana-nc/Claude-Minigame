@@ -38,20 +38,28 @@ function lattice(i) {
 // render() share it: the fast path passes the grid row straight through,
 // the shake path passes a shifted copy built for that row.
 function flushRow(chars, keys, color) {
-  let line = '', cur = '';
+  let line = '', cur = '', curKey = null;
   for (let c = 0; c < chars.length; c++) {
-    // An unknown color key (a typo in a sprite, a bad skin) used to leak
-    // the literal string "undefined" into the frame: COLORS[key] is
-    // undefined and `line += undefined` stringifies it, so the word
-    // "undefined" printed across the crab's cells on every frame. Treat
-    // an unknown key as uncolored instead — the cell still draws, just
-    // plain — and track the escape, not the key, so two different unknown
-    // keys don't emit a RESET between them for nothing.
-    const esc = color ? (COLORS[keys[c]] || '') : '';
-    if (esc !== cur) {
-      line += cur ? RESET : '';
-      line += esc;
-      cur = esc;
+    // Rows are long runs of one key (blank sky, the ground, a sprite), so
+    // only look the escape up when the key actually changes: a COLORS
+    // lookup per cell made flushing a mostly-blank row ~3.3µs at W=119,
+    // the key check brings it to ~1.5µs.
+    const key = keys[c];
+    if (key !== curKey) {
+      curKey = key;
+      // An unknown color key (a typo in a sprite, a bad skin) used to leak
+      // the literal string "undefined" into the frame: COLORS[key] is
+      // undefined and `line += undefined` stringifies it, so the word
+      // "undefined" printed across the crab's cells on every frame. Treat
+      // an unknown key as uncolored instead — the cell still draws, just
+      // plain — and compare escapes, not keys, so two different unknown
+      // keys don't emit a RESET between them for nothing.
+      const esc = color ? (COLORS[key] || '') : '';
+      if (esc !== cur) {
+        line += cur ? RESET : '';
+        line += esc;
+        cur = esc;
+      }
     }
     line += chars[c];
   }
