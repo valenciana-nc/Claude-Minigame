@@ -136,23 +136,46 @@ export class Renderer {
   // `accentKey`, when given, recolors '#' cells (the skin's `>_` prompt) and
   // paints them as solid blocks — lets one sprite carry two colors.
   _put(x, y, rows, colorKey, accentKey) {
+    // Hoist the rounding and clip each sprite row to the grid up front:
+    // Math.round(x) and both bounds checks used to run per cell, though
+    // x never changes across a sprite and only the row ends can clip.
+    const gx0 = Math.round(x);
     for (let r = 0; r < rows.length; r++) {
+      const gy = y + r;
+      if (gy < 0 || gy >= this.g.H) continue;
       const line = rows[r];
-      for (let i = 0; i < line.length; i++) {
+      const gridRow = this.grid[gy], colRow = this.col[gy];
+      const i0 = Math.max(0, -gx0), i1 = Math.min(line.length, this.g.W - gx0);
+      for (let i = i0; i < i1; i++) {
         const ch = line[i];
         if (ch === ' ') continue;
-        const gx = Math.round(x) + i, gy = y + r;
-        if (gx < 0 || gx >= this.g.W || gy < 0 || gy >= this.g.H) continue;
+        const gx = gx0 + i;
         this._curTouched[gy] = true;
-        if (ch === '.') { this.grid[gy][gx] = ' '; this.col[gy][gx] = ''; }
-        else if (ch === '#' && accentKey) { this.grid[gy][gx] = '█'; this.col[gy][gx] = accentKey; }
-        else { this.grid[gy][gx] = ch; this.col[gy][gx] = colorKey; }
+        if (ch === '.') { gridRow[gx] = ' '; colRow[gx] = ''; }
+        else if (ch === '#' && accentKey) { gridRow[gx] = '█'; colRow[gx] = accentKey; }
+        else { gridRow[gx] = ch; colRow[gx] = colorKey; }
       }
     }
   }
 
   _text(x, y, str, colorKey) {
-    this._put(x, y, [str.replaceAll(' ', '.')], colorKey);
+    // Direct loop instead of _put(x, y, [str.replaceAll(' ', '.')]): the
+    // HUD/help/title text is drawn every frame, and the old form paid a
+    // string copy plus a one-element array per call (~0.45µs for the HUD
+    // line) to reuse the sprite path. Semantics preserved: a space (or a
+    // literal '.') paints an opaque blank over whatever is underneath,
+    // every other char draws in colorKey, off-grid cells clip.
+    if (y < 0 || y >= this.g.H) return;
+    const gx0 = Math.round(x);
+    const gridRow = this.grid[y], colRow = this.col[y];
+    const i0 = Math.max(0, -gx0), i1 = Math.min(str.length, this.g.W - gx0);
+    if (i0 >= i1) return;
+    this._curTouched[y] = true;
+    for (let i = i0; i < i1; i++) {
+      const ch = str[i], gx = gx0 + i;
+      if (ch === ' ' || ch === '.') { gridRow[gx] = ' '; colRow[gx] = ''; }
+      else { gridRow[gx] = ch; colRow[gx] = colorKey; }
+    }
   }
 
   _center(y, str, colorKey) {
