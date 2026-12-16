@@ -151,7 +151,7 @@ test('rendering holds exact line widths at the smallest and largest sizes', () =
 });
 
 test('the hill cache is shared safely across renderers', () => {
-  // The smoothNoise lattice cache is module-level, so two renderers of
+  // The hill-noise lattice cache is module-level, so two renderers of
   // different sizes and distances interleave through it; a cache keyed on
   // anything but the lattice index would corrupt one engine's hills with
   // the other's. Each engine's frame must stay stable across the other's
