@@ -45,6 +45,7 @@ if (flag('--help') || flag('-h')) {
 
   claude-run                play
   claude-run --snapshot N   render N frames of a bot run as plain text (debug/CI)
+  claude-run --every N      with --snapshot: print every Nth tick (default 25)
   claude-run --seed S       deterministic run
   claude-run --skin claude  play as the Claude Code cloud instead of the crab
   claude-run --plain        no colors (NO_COLOR / TERM=dumb also work)

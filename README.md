@@ -33,6 +33,7 @@ claude-run
 | `P` | pause |
 | `R` | restart |
 | `Q` / `ESC` | quit |
+| `^Z` | suspend (resume with `fg`) |
 
 ## How it works
 
