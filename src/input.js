@@ -5,7 +5,7 @@
 // it could be ESC (quit) or the head of a split arrow key. Quitting on it
 // immediately means a split ↑/↓ can kill the game mid-run.
 //
-// This buffers a lone ESC for `windowMs` and only treats it as a quit when
+// This buffers a lone ESC for 50 ms and only treats it as a quit when
 // nothing follows. A second chunk recombines into the full sequence.
 // Pure logic — no terminal I/O — so it can be unit tested.
 //
@@ -14,7 +14,7 @@
 // an arrow key plus the next press, a trailing ESC), and the old code handled
 // the whole chunk as one key, so every press in it was silently dropped.
 
-export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout } = {}) {
+export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout } = {}) {
   let pending = null; // timeout id while a lone ESC / partial sequence is buffered
   let buf = '';       // buffered ESC or partial sequence (e.g. '\x1b[')
   // Bracketed paste (DEC 2004, enabled in src/ansi.js): between CSI 200~
@@ -31,6 +31,11 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
   // input, not a key — a never-ending parameter run (ESC '[' + digits
   // forever, no final byte) used to grow `buf` without bound.
   const MAX_SEQ_LEN = 32;
+  // How long a lone ESC / partial sequence is buffered before it counts
+  // as a quit (or is dropped): long enough for a split arrow key's tail
+  // to arrive, short enough that ESC-quit still feels instant. Fixed —
+  // no caller ever tuned it, so it is not a factory option.
+  const ESC_WINDOW_MS = 50;
   // Byte classes of a CSI / SS3 sequence (ECMA-48): parameter bytes 0x30–0x3f
   // (digits, ';', '?', '<', '=', '>', '!'), intermediates 0x20–0x2f, and
   // final bytes 0x40–0x7e. Anything else can't continue a sequence.
@@ -45,7 +50,7 @@ export function createKeyHandler({ onAction = () => {}, windowMs = 50, setTimeou
       // Only a lone ESC counts as quit; a partial CSI that never completed
       // (e.g. ESC '[' with no final byte) is dropped, never treated as ESC.
       if (seq === '\x1b') handle('\x1b');
-    }, windowMs);
+    }, ESC_WINDOW_MS);
   }
 
   function handle(key) {
