@@ -3,7 +3,7 @@
 // src/render.js turns Engine state into a frame string.
 
 import { CACTI, FLYERS, CRAB, CLAUDE } from './sprites.js';
-import { CRAB_X, NIGHT_EVERY, MIN_W, MAX_W, MIN_H, MAX_H, sanitizeHi } from './util.js';
+import { CRAB_X, NIGHT_EVERY, MIN_W, MAX_W, MIN_H, MAX_H, DEFAULT_W, DEFAULT_H, sanitizeHi } from './util.js';
 import { Renderer } from './render.js';
 
 const GRAVITY = 52;        // rows / s^2
@@ -36,7 +36,7 @@ function compactInPlace(arr, keep) {
 }
 
 export class Engine {
-  constructor({ width = 80, height = 20, seed = (Date.now() % 2 ** 31) | 0, hi = 0, skin = 'clawd' } = {}) {
+  constructor({ width = DEFAULT_W, height = DEFAULT_H, seed = (Date.now() % 2 ** 31) | 0, hi = 0, skin = 'clawd' } = {}) {
     this.seed = seed;
     // sanitizeHi() (src/util.js) is the shared poisoned-value guard, also
     // used by loadHi() in bin/clawd.js: a NaN/Infinity/negative/string hi
@@ -57,8 +57,8 @@ export class Engine {
     // Fall back to the defaults instead of trusting the caller. Fractional
     // dimensions are floored first: a W of 80.7 made `new Array(80.7)`
     // throw RangeError in the renderer's buffers, crashing the first frame.
-    const w = Number.isFinite(width) ? Math.floor(width) : 80;
-    const h = Number.isFinite(height) ? Math.floor(height) : 20;
+    const w = Number.isFinite(width) ? Math.floor(width) : DEFAULT_W;
+    const h = Number.isFinite(height) ? Math.floor(height) : DEFAULT_H;
     this.W = Math.max(MIN_W, Math.min(MAX_W, w));
     this.H = Math.max(MIN_H, Math.min(MAX_H, h));
     this.groundRow = this.H - 2;

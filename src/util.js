@@ -12,6 +12,10 @@ export const NIGHT_EVERY = 2400;  // distance cols per day/night phase
 // so the CLI's refusal threshold can never drift from the engine's clamp.
 export const MIN_W = 60, MAX_W = 120;
 export const MIN_H = 15, MAX_H = 30;
+// The frame size when the caller does not pick one (Engine constructor
+// defaults) or hands over a non-finite one (resize fallback). One source
+// next to the bounds, so the two can never drift apart.
+export const DEFAULT_W = 80, DEFAULT_H = 20;
 
 // One canonical high-score guard, shared by the Engine constructor (direct
 // API users) and loadHi() in bin/clawd.js (the saved file). A hand-edited
