@@ -50,7 +50,7 @@ test('the bot does nothing while airborne or on the title screen', () => {
 });
 
 test('the bot ignores obstacles already past the crab', () => {
-  // nearestObstacle() skips them at the util level, but nothing checked
+  // nearestObstacle() skips them at the scan level, but nothing checked
   // the bot itself stays quiet when the only obstacle is behind it — or
   // when a passed one sits next to a still-distant one.
   const passed = runningGame();

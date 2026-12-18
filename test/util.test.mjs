@@ -1,6 +1,7 @@
 // Tests for the pure helpers in src/util.js. Run: npm test
 import assert from 'node:assert/strict';
-import { nearestObstacle, sanitizeHi } from '../src/util.js';
+import { sanitizeHi } from '../src/util.js';
+import { nearestObstacle } from '../src/bot.js';
 
 let passed = 0;
 function test(name, fn) {
