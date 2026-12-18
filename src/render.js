@@ -133,6 +133,16 @@ export class Renderer {
     }
   }
 
+  // Rotate the dirty-row sets at the end of a frame: this frame's touched
+  // rows are what the next frame must blank; the old set is reused as the
+  // next cur (or rebuilt when it is null / sized for an old frame). Both
+  // flush paths end this way — the composed grid is real either way.
+  _rotateTouched(prevTouched, curTouched) {
+    this._touched = curTouched;
+    this._curTouched = prevTouched && prevTouched.length === this.g.H
+      ? prevTouched : new Array(this.g.H).fill(false);
+  }
+
   // `accentKey`, when given, recolors '#' cells (the skin's `>_` prompt) and
   // paints them as solid blocks — lets one sprite carry two colors.
   _put(x, y, rows, colorKey, accentKey) {
@@ -423,11 +433,7 @@ export class Renderer {
       }
       this._rowCacheColor = color;
       this._rowCacheFresh = true;
-      // Rotate the dirty-row sets: this frame's touched rows are what the
-      // next frame must blank; the old set is reused as the next cur.
-      this._touched = curTouched;
-      this._curTouched = prevTouched && prevTouched.length === g.H
-        ? prevTouched : new Array(g.H).fill(false);
+      this._rotateTouched(prevTouched, curTouched);
       return out;
     }
     for (let r = 0; r < g.H; r++) {
@@ -445,9 +451,7 @@ export class Renderer {
     // cache, so the dirty-row sets still rotate — but the cache snapshot
     // now lags a frame, which _rowCacheFresh records for the next flush.
     this._rowCacheFresh = false;
-    this._touched = curTouched;
-    this._curTouched = prevTouched && prevTouched.length === g.H
-      ? prevTouched : new Array(g.H).fill(false);
+    this._rotateTouched(prevTouched, curTouched);
     return out;
   }
 
