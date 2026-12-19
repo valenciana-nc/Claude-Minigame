@@ -104,4 +104,19 @@ test('empty fields fall through the fallback chain instead of printing blanks', 
     'a root dir must print the model alone, no dangling separator: ' + root.stdout);
 });
 
+test('an oversized payload is capped, not accumulated without bound', () => {
+  // Stdin used to accumulate unbounded: a broken or hostile payload
+  // could grow memory until the statusline died. Past the cap the
+  // truncated text fails JSON.parse and the defaults print instead.
+  const huge = JSON.stringify({
+    model: { display_name: 'Opus' },
+    pad: 'x'.repeat(2_000_000),
+  });
+  const r = run(huge);
+  assert.equal(r.status, 0, 'an oversized payload must still exit 0');
+  assert.equal(r.stderr, '', 'no stack trace may leak onto stderr');
+  assert.ok(r.stdout.includes('Claude') && !r.stdout.includes('Opus'),
+    'past the cap the defaults must print, not the oversized payload: ' + r.stdout);
+});
+
 console.log(`\n${passed} tests passed 📟`);

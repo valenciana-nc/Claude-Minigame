@@ -5,7 +5,12 @@
 //
 // Already have a statusline? Just splice the three CRAB lines into yours.
 let raw = '';
-process.stdin.on('data', (c) => (raw += c));
+// The payload is a few hundred bytes of JSON; anything past a megabyte
+// is not a statusline payload, and accumulating it unbounded would let
+// a broken or hostile stdin grow memory until the statusline dies.
+// Past the cap, stop appending — the truncated text fails JSON.parse
+// and the defaults print, which is the right degraded behavior.
+process.stdin.on('data', (c) => { if (raw.length < 1e6) raw += c; });
 process.stdin.on('end', () => {
   let d = {};
   try { d = JSON.parse(raw); } catch { /* fall back to defaults */ }
