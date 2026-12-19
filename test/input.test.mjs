@@ -450,4 +450,22 @@ test('bracketed paste contents are swallowed, not played as keys', () => {
   assert.equal(u.pendingTimers(), 0);
 });
 
+test('an unterminated paste cannot wedge input forever', () => {
+  // A terminal that sends CSI 200~ but never the 201~ terminator used to
+  // swallow every future keypress — including the Ctrl+C byte, which in
+  // raw mode is the only quit there is. Past the swallow cap the paste
+  // is given up on and keys count again.
+  const t = harness();
+  t.h.data('\x1b[200~' + 'x'.repeat(9000));
+  assert.deepEqual(t.actions, [], 'the paste itself still does not act');
+  t.h.data('q');
+  assert.deepEqual(t.actions, ['quit'], 'keys must work again after the cap');
+  // A paste under the cap that does terminate still swallows fully.
+  const u = harness();
+  u.h.data('\x1b[200~' + 'q'.repeat(8000) + '\x1b[201~');
+  assert.deepEqual(u.actions, [], 'a long but terminated paste is still swallowed');
+  u.h.data(' ');
+  assert.deepEqual(u.actions, ['jump'], 'keys must work after it ends');
+});
+
 console.log(`\n${passed} tests passed ⌨️`);

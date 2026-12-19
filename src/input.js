@@ -24,7 +24,17 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
   // can split across chunks, and paste content can contain ESC).
   let pasting = false;
   let pasteMatch = 0;
+  let pasteLen = 0;
   const PASTE_END = '\x1b[201~';
+  // Cap on swallowed paste: a terminal that sends CSI 200~ but never the
+  // 201~ terminator (crashed mid-paste, broken multiplexer) would
+  // otherwise wedge input forever — every future keypress swallowed,
+  // including the Ctrl+C byte, which in raw mode is the only quit there
+  // is. Past the cap the paste is given up on and input counts as keys
+  // again; the tail of a real paste that long acting as keys is the
+  // pre-2004 behavior, far better than an unquittable game. 8192 is far
+  // beyond any accidental paste into a game terminal.
+  const MAX_PASTE_LEN = 8192;
   // Longest real key sequence is about a dozen chars (mouse reports,
   // kitty keyboard protocol); the game only ever completes arrows and
   // SS3 keys, so anything past this is a broken terminal or garbage
@@ -68,7 +78,7 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
     // from the SS3 arrows above: those are ESC O A, this is ESC [ O.
     if (key === '\x1b[I') return void onAction('focusIn');
     if (key === '\x1b[O') return void onAction('focusOut');
-    if (key === '\x1b[200~') { pasting = true; pasteMatch = 0; return; }
+    if (key === '\x1b[200~') { pasting = true; pasteMatch = 0; pasteLen = 0; return; }
     // Kitty keyboard protocol (flag 1 pushed in src/ansi.js): keys with
     // no unambiguous legacy byte arrive as CSI <code>;<mods>u, mods =
     // 1 + bitmask (shift 1, alt 2, ctrl 4, super 8, caps 64, num 128).
@@ -104,6 +114,13 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
   // so no keypress is ever lost to the sequence it followed.
   function feed(ch) {
     if (pasting) {
+      if (++pasteLen > MAX_PASTE_LEN) {
+        // Unterminated paste: give up on it (see MAX_PASTE_LEN) and feed
+        // this character as fresh input, so no keypress is lost to it.
+        pasting = false; pasteMatch = 0;
+        feed(ch);
+        return;
+      }
       // Only the exact terminator ends the paste; a partial match that
       // breaks (paste content containing ESC[20x) restarts the match,
       // with an ESC still counting as a possible terminator head.
