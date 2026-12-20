@@ -87,8 +87,12 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
     // is 91;5u now and must NOT quit), Ctrl+C, Ctrl+Z, and space (32;
     // shift+space is 32;2u, plain space still arrives as text). Alt+q
     // (113;3u) is ignored instead of reading as ESC-then-q and quitting.
-    const csiU = key.match(/^\x1b\[(\d+)(?:;(\d+)(?::\d+)?)?u$/);
+    const csiU = key.match(/^\x1b\[(\d+)(?:;(\d+)(?::(\d+))?)?u$/);
     if (csiU) {
+      // Event type (when reported): 1 press, 2 repeat, 3 release. A
+      // release is not a press — letting go of space must not jump
+      // again. Repeat keeps acting, like legacy auto-repeat bytes.
+      if (csiU[3] === '3') return;
       const code = Number(csiU[1]);
       const mods = (csiU[2] ? Number(csiU[2]) : 1) - 1;
       const ctrl = mods & 4, alt = mods & 2, sup = mods & 8;

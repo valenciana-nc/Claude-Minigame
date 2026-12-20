@@ -431,6 +431,24 @@ test('kitty chords that are not game keys stay ignored', () => {
   assert.equal(t.pendingTimers(), 0);
 });
 
+test('kitty key-release events do not act as presses', () => {
+  // CSI <code>;<mods>:<event>u carries the event type when a terminal
+  // reports it (1 press, 2 repeat, 3 release). The handler's regex
+  // already accepted the :event suffix but ignored its value, so a
+  // release of ESC/space/Ctrl+C acted as a fresh press — letting go of
+  // space jumped again. Press and repeat (held-key auto-repeat, like
+  // legacy bytes) still act; release never does.
+  const t = harness();
+  t.h.data('\x1b[27;1:3u');  // ESC released
+  t.h.data('\x1b[32;1:3u');  // space released
+  t.h.data('\x1b[99;5:3u');  // Ctrl+C released
+  t.h.data('\x1b[122;5:3u'); // Ctrl+Z released
+  assert.deepEqual(t.actions, [], 'a key release must not act');
+  t.h.data('\x1b[32;1:1u');  // space pressed
+  t.h.data('\x1b[32;1:2u');  // space held (repeat)
+  assert.deepEqual(t.actions, ['jump', 'jump'], 'press and repeat must still act');
+});
+
 test('bracketed paste contents are swallowed, not played as keys', () => {
   // DEC 2004 (enabled in src/ansi.js): without it a paste arrived as
   // plain keystrokes — pasted 'q' quit, pasted spaces jumped. Between
