@@ -129,6 +129,22 @@ test('--every 0 falls back to the default interval', () => {
   assert.equal(frameCount(r.stdout), 2, 'both requested frames must still print');
 });
 
+test('fractional --snapshot floors, fractional --every below 1 falls back', () => {
+  // positiveInt() floors before validating, so 2.9 frames means 2 —
+  // but 0.5 floors to 0, which is not positive, so --every falls back
+  // to the 25-tick default instead of printing every tick (or none).
+  // Neither edge was pinned; a refactor to round() would change both.
+  const frac = run(['--snapshot', '2.9', '--plain', '--seed', '7']);
+  assert.equal(frac.status, 0);
+  assert.equal(frameCount(frac.stdout), 2, '--snapshot 2.9 must floor to 2 frames');
+  const sub = run(['--snapshot', '2', '--every', '0.5', '--plain', '--seed', '7']);
+  assert.equal(sub.status, 0);
+  const ticks = sub.stdout.split('\n')
+    .filter((l) => l.startsWith('--- frame'))
+    .map((l) => Number(l.split(' ')[2]));
+  assert.deepEqual(ticks, [25, 50], '--every 0.5 must fall back to the 25-tick default');
+});
+
 test('snapshot runs are deterministic for a fixed seed', () => {
   const a = run(['--snapshot', '3', '--plain', '--seed', '7']);
   const b = run(['--snapshot', '3', '--plain', '--seed', '7']);
