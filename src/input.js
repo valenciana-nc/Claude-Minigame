@@ -109,6 +109,10 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
   function cancel() {
     if (pending !== null) { clearTimeoutFn(pending); pending = null; }
     buf = '';
+    // The paste state is pending input too: leaving it set would keep
+    // swallowing keys after a suspend/quit reset until the terminator
+    // or the swallow cap, wedging input through the reset path.
+    pasting = false; pasteMatch = 0; pasteLen = 0;
   }
 
   // Feed one character of a chunk into the sequence state machine. A chunk

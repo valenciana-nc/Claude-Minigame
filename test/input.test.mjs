@@ -180,6 +180,19 @@ test('cancel() drops a buffered ESC', () => {
   assert.deepEqual(t.actions, [], 'cancelled ESC must never quit');
 });
 
+test('cancel() also drops an in-progress paste', () => {
+  // cancel() is the suspend/quit reset: it dropped a buffered ESC but
+  // left the bracketed-paste state set, so a handler cancelled
+  // mid-paste kept swallowing every key after resume until the paste
+  // terminator or the swallow cap — the same wedged input the cap
+  // exists to prevent, re-entered through the reset path.
+  const t = harness();
+  t.h.data('\x1b[200~pasted q');
+  t.h.cancel();
+  t.h.data('q');
+  assert.deepEqual(t.actions, ['quit'], 'keys must count again after cancel, paste or not');
+});
+
 test('a double ESC quits exactly once', () => {
   // Two quick ESC presses re-buffer instead of quitting twice: the
   // second ESC replaces the pending one, and the timer fires once.
