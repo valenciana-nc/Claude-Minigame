@@ -29,6 +29,11 @@ if (args[0] === 'run') args.shift();
 // A flag may be spelled `--name value` or `--name=value`. The `=` form
 // used to be silently ignored: `--snapshot=8` fell through to interactive
 // mode, `--seed=7` played a random run, `--skin=claude` stayed the crab.
+// The space form must not swallow the next flag as its value either:
+// `--seed --snapshot 8` (value forgotten) seeded NaN — a fixed
+// deterministic run instead of a random one, with no signal anything
+// was wrong. A following `--flag` means the value is missing, so the
+// default applies; a negative number (`--seed -5`) is still a value.
 const flag = (name) => args.some((a) => a === name || a.startsWith(name + '='));
 const opt = (name, dflt) => {
   const i = args.findIndex((a) => a === name || a.startsWith(name + '='));
@@ -37,7 +42,8 @@ const opt = (name, dflt) => {
     const v = args[i].slice(name.length + 1);
     return v ? v : dflt;
   }
-  return args[i + 1] ? args[i + 1] : dflt;
+  const next = args[i + 1];
+  return next && !next.startsWith('--') ? next : dflt;
 };
 
 if (flag('--help') || flag('-h')) {

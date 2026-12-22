@@ -65,6 +65,24 @@ test('empty --flag= values fall back to their defaults', () => {
   assert.equal(frameCount(emptySeed.stdout), 2, 'the fallback seed must still produce the requested frames');
 });
 
+test('a flag does not swallow the next flag as its value', () => {
+  // `--seed --snapshot 40` (value forgotten) used to consume
+  // '--snapshot' as the seed: Number('--snapshot') is NaN, and the NaN
+  // seed made every run the same fixed deterministic game instead of a
+  // random one. A following --flag means the value is missing, so the
+  // random default applies and two runs differ.
+  const a = run(['--seed', '--snapshot', '40', '--every', '25', '--plain']);
+  const b = run(['--seed', '--snapshot', '40', '--every', '25', '--plain']);
+  assert.equal(a.status, 0);
+  assert.equal(frameCount(a.stdout), 40, 'the --snapshot value must still be honored');
+  assert.notEqual(a.stdout, b.stdout, 'a swallowed flag must not pin a deterministic seed');
+  // A negative number is still a value, not a flag.
+  const neg = run(['--snapshot', '2', '--plain', '--seed', '-5']);
+  const negEq = run(['--snapshot', '2', '--plain', '--seed=-5']);
+  assert.equal(neg.status, 0);
+  assert.equal(neg.stdout, negEq.stdout, '--seed -5 must seed the same run as --seed=-5');
+});
+
 test('--skin=claude snapshot renders the cloud skin', () => {
   // '▟' only appears in the cloud sprite's rounded corners, never in the
   // crab or the scenery, so it distinguishes the skins in plain mode.
