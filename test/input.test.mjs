@@ -384,6 +384,14 @@ test('a never-ending escape sequence cannot grow the buffer without bound', () =
   assert.equal(t.pendingTimers(), 0, 'no buffered ESC may linger after a dropped sequence');
   t.h.data(' ');
   assert.deepEqual(t.actions, ['jump'], 'keys after the garbage must still work');
+  // The character that trips the cap is sequence syntax, not a
+  // keypress: an intermediate space there must not jump. (It used to
+  // be re-fed as fresh input, and space is the jump key.)
+  const u = harness();
+  u.h.data('\x1b[' + '1'.repeat(40) + ' ');
+  assert.deepEqual(u.actions, [], 'an intermediate space at the cap must not jump');
+  u.h.data(' ');
+  assert.deepEqual(u.actions, ['jump'], 'a real space after it still jumps');
 });
 
 test('unknown keys are ignored', () => {

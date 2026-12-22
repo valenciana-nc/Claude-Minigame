@@ -170,10 +170,12 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
     }
     // CSI: parameter / intermediate bytes extend it, a final byte ends it.
     // A sequence that never ends (or never completes) is dropped once it
-    // passes MAX_SEQ_LEN instead of buffering forever; the offending
-    // character is re-fed as fresh input, so no keypress is lost to it.
+    // passes MAX_SEQ_LEN instead of buffering forever. The character that
+    // trips the cap is dropped with it, not re-fed: parameter and
+    // intermediate bytes are sequence syntax, not keypresses — re-feeding
+    // one let an intermediate space (0x20) jump the crab.
     if (isParam(ch) || isIntermediate(ch)) {
-      if (buf.length >= MAX_SEQ_LEN) { buf = ''; feed(ch); return; }
+      if (buf.length >= MAX_SEQ_LEN) { buf = ''; return; }
       buf += ch; return;
     }
     if (isFinal(ch)) { const seq = buf + ch; buf = ''; handle(seq); return; }
