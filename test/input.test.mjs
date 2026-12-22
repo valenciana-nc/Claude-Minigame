@@ -386,9 +386,11 @@ test('a never-ending escape sequence cannot grow the buffer without bound', () =
   assert.deepEqual(t.actions, ['jump'], 'keys after the garbage must still work');
   // The character that trips the cap is sequence syntax, not a
   // keypress: an intermediate space there must not jump. (It used to
-  // be re-fed as fresh input, and space is the jump key.)
+  // be re-fed as fresh input, and space is the jump key.) 30 parameter
+  // bytes bring the buffer exactly to the cap, so the space is the
+  // tripping character; a space after the drop is a real key again.
   const u = harness();
-  u.h.data('\x1b[' + '1'.repeat(40) + ' ');
+  u.h.data('\x1b[' + '1'.repeat(30) + ' ');
   assert.deepEqual(u.actions, [], 'an intermediate space at the cap must not jump');
   u.h.data(' ');
   assert.deepEqual(u.actions, ['jump'], 'a real space after it still jumps');
