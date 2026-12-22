@@ -499,4 +499,32 @@ test('an unterminated paste cannot wedge input forever', () => {
   assert.deepEqual(u.actions, ['jump'], 'keys must work after it ends');
 });
 
+test('cancel() mid-chunk aborts the rest of that chunk', () => {
+  // The CLI cancels on suspend/quit from inside onAction. Ctrl+Z and
+  // space coalesced into one chunk used to suspend and then jump
+  // anyway: cancel() cleared state but data() kept feeding the
+  // characters after the one that triggered it. Later chunks are
+  // fresh input and must still work.
+  const actions = [];
+  const timers = new Map();
+  let nextId = 1;
+  const h = createKeyHandler({
+    onAction: (a) => { actions.push(a); if (a === 'suspend') h.cancel(); },
+    setTimeoutFn: (fn) => { const id = nextId++; timers.set(id, fn); return id; },
+    clearTimeoutFn: (id) => { timers.delete(id); },
+  });
+  h.data('\x1a q');
+  assert.deepEqual(actions, ['suspend'], 'keys after Ctrl+Z in the same chunk are stale');
+  h.data(' ');
+  assert.deepEqual(actions, ['suspend', 'jump'], 'the next chunk is fresh input');
+  // An empty chunk is no input: it must not re-arm the lone-ESC timer,
+  // or repeated empty chunks delay an ESC-quit indefinitely.
+  const t = harness();
+  t.h.data('\x1b');
+  t.h.data(''); t.h.data(''); t.h.data('');
+  assert.equal(t.pendingTimers(), 1, 'empty chunks must not disturb the ESC window');
+  t.fireTimers();
+  assert.deepEqual(t.actions, ['quit'], 'the lone ESC still quits');
+});
+
 console.log(`\n${passed} tests passed ⌨️`);

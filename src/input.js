@@ -17,6 +17,12 @@
 export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout } = {}) {
   let pending = null; // timeout id while a lone ESC / partial sequence is buffered
   let buf = '';       // buffered ESC or partial sequence (e.g. '\x1b[')
+  // Bumped by cancel(): a cancel issued from inside onAction (the CLI
+  // cancels on suspend/quit) must abort the rest of the chunk being
+  // fed, not just clear state — Ctrl+Z and space coalesced into one
+  // chunk used to suspend and then jump anyway, because data() kept
+  // feeding the characters after the one that triggered the cancel.
+  let generation = 0;
   // Bracketed paste (DEC 2004, enabled in src/ansi.js): between CSI 200~
   // and CSI 201~ every character is pasted text, not a keypress — a
   // pasted 'q' used to quit and pasted spaces jumped. Swallow the whole
@@ -107,6 +113,7 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
   }
 
   function cancel() {
+    generation++;
     if (pending !== null) { clearTimeoutFn(pending); pending = null; }
     buf = '';
     // The paste state is pending input too: leaving it set would keep
@@ -182,8 +189,16 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
   // chunk. The state machine above sorts all of that out one character at a
   // time; `buf` carries a partial sequence across chunks.
   function data(key) {
+    // An empty chunk is no input at all: it must not clear and re-arm
+    // the lone-ESC timer, or repeated empty chunks would delay an
+    // ESC-quit indefinitely.
+    if (!key) return;
     if (pending !== null) { clearTimeoutFn(pending); pending = null; }
-    for (const ch of key) feed(ch);
+    const gen = generation;
+    for (const ch of key) {
+      if (generation !== gen) return; // cancel() mid-chunk: the rest is stale
+      feed(ch);
+    }
     if (buf !== '') arm();
   }
 
