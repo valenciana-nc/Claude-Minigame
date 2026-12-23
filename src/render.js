@@ -446,14 +446,26 @@ export class Renderer {
       this._rotateTouched(prevTouched, curTouched);
       return out;
     }
+    // One scratch row pair reused for every shifted row — flushRow()
+    // consumes it immediately, so allocating two fresh W-arrays per row
+    // (60 arrays a frame at max size) was pure GC churn on top of a
+    // path that already re-flushes the whole frame.
+    if (!this._shakeChars || this._shakeChars.length !== g.W) {
+      this._shakeChars = new Array(g.W);
+      this._shakeKeys = new Array(g.W);
+    }
+    const chars = this._shakeChars, keys = this._shakeKeys;
     for (let r = 0; r < g.H; r++) {
       const sr = r - oy;
-      const chars = new Array(g.W), keys = new Array(g.W);
+      // Hoist the row bounds check and row lookups out of the cell
+      // loop: sr is fixed for the row, only sc varies per cell.
+      const srcChars = sr >= 0 && sr < g.H ? this.grid[sr] : null;
+      const srcKeys = srcChars ? this.col[sr] : null;
       for (let c = 0; c < g.W; c++) {
         const sc = c - ox;
-        const inb = sr >= 0 && sr < g.H && sc >= 0 && sc < g.W;
-        chars[c] = inb ? this.grid[sr][sc] : ' ';
-        keys[c] = inb ? this.col[sr][sc] : '';
+        const inb = srcChars && sc >= 0 && sc < g.W;
+        chars[c] = inb ? srcChars[sc] : ' ';
+        keys[c] = inb ? srcKeys[sc] : '';
       }
       out.push(flushRow(chars, keys, color));
     }
