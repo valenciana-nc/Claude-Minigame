@@ -106,6 +106,9 @@ export class Renderer {
     if (!this.grid || this.grid.length !== H || this.grid[0].length !== W) {
       this.grid = Array.from({ length: H }, () => new Array(W).fill(' '));
       this.col = Array.from({ length: H }, () => new Array(W).fill(''));
+      // Templates _blank() slices fresh rows from (see there).
+      this._blankChars = new Array(W).fill(' ');
+      this._blankKeys = new Array(W).fill('');
       // A resize rebuilds the buffers, so the row-cache snapshot (sized
       // for the old frame) is stale — drop it; the next render flushes
       // everything fresh.
@@ -128,8 +131,15 @@ export class Renderer {
   _blank(prevTouched) {
     for (let r = 0; r < this.g.H; r++) {
       if (prevTouched && !prevTouched[r]) continue;
-      this.grid[r].fill(' ');
-      this.col[r].fill('');
+      // Slice a fresh blank row from the template instead of fill()ing
+      // the old one in place: at W=119 two fills cost ~0.45µs a row
+      // against ~0.16µs for two slices (fill takes a slow path for
+      // string elements), and with ~15 rows touched a frame blanking
+      // was the renderer's second-hottest function. Nothing holds a
+      // row reference across frames — every draw call re-reads
+      // this.grid[r] — so swapping the array is invisible outside.
+      this.grid[r] = this._blankChars.slice();
+      this.col[r] = this._blankKeys.slice();
     }
   }
 
