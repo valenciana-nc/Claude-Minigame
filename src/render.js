@@ -73,6 +73,15 @@ export class Renderer {
     // render after a resize, so Engine.resize() stays a pure sim concern.
     this.grid = null; // [H][W] chars
     this.col = null;  // [H][W] color keys
+    // Blank-row templates _blank() slices fresh rows from, and the
+    // scratch row pair the shake flush reuses — both sized to W when
+    // the buffers are (re)built. Declared here so the constructor
+    // documents the renderer's full state shape; they used to appear
+    // only at their lazy-assignment sites.
+    this._blankChars = null;
+    this._blankKeys = null;
+    this._shakeChars = null;
+    this._shakeKeys = null;
     this._stars = null;
     this._ground = null; // cached pebble row: { W, dist, chars }
     // Row cache for the no-shake flush path (see renderRows): the snapshot
