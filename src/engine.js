@@ -2,7 +2,7 @@
 // rendering here: bin/clawd.js owns the screen and keyboard, and
 // src/render.js turns Engine state into a frame string.
 
-import { CACTI, FLYERS, CRAB, CLAUDE } from './sprites.js';
+import { CACTI, FLYERS, DEFAULT_SKIN, skinByName } from './sprites.js';
 import { CRAB_X, NIGHT_EVERY, MIN_W, MAX_W, MIN_H, MAX_H, DEFAULT_W, DEFAULT_H, sanitizeHi } from './util.js';
 import { Renderer } from './render.js';
 
@@ -36,13 +36,13 @@ function compactInPlace(arr, keep) {
 }
 
 export class Engine {
-  constructor({ width = DEFAULT_W, height = DEFAULT_H, seed = (Date.now() % 2 ** 31) | 0, hi = 0, skin = 'clawd' } = {}) {
+  constructor({ width = DEFAULT_W, height = DEFAULT_H, seed = (Date.now() % 2 ** 31) | 0, hi = 0, skin = DEFAULT_SKIN } = {}) {
     this.seed = seed;
     // sanitizeHi() (src/util.js) is the shared poisoned-value guard, also
     // used by loadHi() in bin/clawd.js: a NaN/Infinity/negative/string hi
     // would stick in the HUD (and in saveIfBeaten's comparisons) forever.
     this.hi = sanitizeHi(hi);
-    this.skin = skin === 'claude' ? CLAUDE : CRAB; // unknown names fall back to the crab
+    this.skin = skinByName(skin); // sprites.js owns the registry + fallback
     this.mode = 'title';
     this.t = 0;
     this.runCount = 0;

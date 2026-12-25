@@ -97,6 +97,18 @@ export const CLAUDE = {
   ],
 };
 
+// The skin registry: name -> sprite, plus the default name. This module
+// owns which skins exist, so callers pass a name through and never keep
+// their own copy of the valid set — bin/clawd.js used to normalize
+// --skin against a hardcoded 'claude' check while the Engine mapped the
+// name to a sprite separately, so a third skin meant editing both (and
+// the two could drift). Unknown names fall back to the crab.
+export const DEFAULT_SKIN = 'clawd';
+const SKINS = { clawd: CRAB, claude: CLAUDE };
+export function skinByName(name) {
+  return SKINS[name] || CRAB;
+}
+
 // Ground obstacles — "segfaults": jagged green crash-stacks in the same blocky
 // style as Clawd. Sorted loosely easy→hard; `tier` gates them by distance.
 export const CACTI = [

@@ -77,7 +77,11 @@ function saveHi(hi) {
 }
 
 const seed = Number(opt('--seed', Date.now() % 2 ** 31));
-const skin = String(opt('--skin', 'clawd')).toLowerCase() === 'claude' ? 'claude' : 'clawd';
+// Pass the skin name through untouched (lowercased): sprites.js owns
+// which names exist and the fallback for unknown ones, so the CLI keeps
+// no copy of the valid set to drift from the registry. Absent/empty
+// stays undefined so the Engine/snapshot default applies.
+const skin = opt('--skin', undefined)?.toLowerCase();
 // One color decision for both modes. --plain used to reach only the
 // snapshot: interactive play ignored it and always emitted truecolor,
 // so a terminal (or user) that cannot do color had no way to say so.

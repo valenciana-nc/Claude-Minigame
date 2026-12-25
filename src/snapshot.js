@@ -10,9 +10,10 @@
 
 import fs from 'node:fs';
 import { Engine } from './engine.js';
+import { DEFAULT_SKIN } from './sprites.js';
 import { botAction } from './bot.js';
 
-export function runSnapshot({ frames = 8, every = 25, seed, hi = 0, skin = 'clawd', color = true } = {}) {
+export function runSnapshot({ frames = 8, every = 25, seed, hi = 0, skin = DEFAULT_SKIN, color = true } = {}) {
   // A numeric flag with garbage/zero/negative input (--snapshot abc, --every 0)
   // used to make the print loop exit 0 having printed nothing: NaN and 0 both
   // fail the loop condition from the start. Coerce to a positive integer,
