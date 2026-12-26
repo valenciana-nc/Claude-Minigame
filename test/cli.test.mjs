@@ -720,6 +720,8 @@ if (hasScript) {
       assert.ok(r.out.includes('thanks for playing'), 'quit must print the goodbye line');
       const saved = JSON.parse(fs.readFileSync(path.join(home, '.claude-minigame.json'), 'utf8'));
       assert.ok(saved.hi > 0, `quitting must persist the beaten hi (saw ${JSON.stringify(saved)})`);
+      assert.ok(!fs.existsSync(path.join(home, '.claude-minigame.json.tmp')),
+        'the atomic save must not leave its temp file behind');
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }

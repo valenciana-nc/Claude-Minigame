@@ -73,7 +73,20 @@ function loadHi() {
   } catch { return 0; }
 }
 function saveHi(hi) {
-  try { fs.writeFileSync(HI_FILE, JSON.stringify({ hi })); } catch { /* shrug */ }
+  // Write a temp file and rename it over the target: writing in place
+  // meant a crash or kill mid-write truncated the file, and loadHi()
+  // then fell back to 0 — the best score lost to a half-finished
+  // write. Rename within the same directory is atomic, so the file
+  // is always either the old score or the new one. Errors still
+  // swallow (a lost best score, not a crash), and the temp is cleaned
+  // up so a failed save leaves nothing behind.
+  const tmp = HI_FILE + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ hi }));
+    fs.renameSync(tmp, HI_FILE);
+  } catch {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* shrug */ }
+  }
 }
 
 // A garbage --seed value (--seed abc) parses to NaN, which mulberry32
