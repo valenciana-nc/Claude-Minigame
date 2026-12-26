@@ -70,7 +70,11 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
   }
 
   function handle(key) {
-    if (key === 'q' || key === 'Q' || key === '\x03' || key === '\x1b') return void onAction('quit');
+    // Ctrl+D (\x04) quits too: raw mode turns ISIG off, so the driver
+    // never turns it into EOF — the byte just arrives, and it used to
+    // be ignored, leaving a game whose stdin had closed (pty master
+    // gone, embedded terminal) painting with no keyboard way out.
+    if (key === 'q' || key === 'Q' || key === '\x03' || key === '\x04' || key === '\x1b') return void onAction('quit');
     // Ctrl+Z: raw mode turns ISIG off, so the driver never sends SIGTSTP
     // for it — the byte just arrives. Report it and let the CLI stop and
     // resume the game itself, or the game could never be suspended at all.
@@ -104,6 +108,7 @@ export function createKeyHandler({ onAction = () => {}, setTimeoutFn = setTimeou
       const ctrl = mods & 4, alt = mods & 2, sup = mods & 8;
       if (code === 27 && !ctrl && !alt && !sup) return void onAction('quit');
       if (code === 99 && ctrl) return void onAction('quit');    // Ctrl+C
+      if (code === 100 && ctrl) return void onAction('quit');   // Ctrl+D
       if (code === 122 && ctrl) return void onAction('suspend'); // Ctrl+Z
       if (code === 32 && !ctrl && !alt && !sup) return void onAction('jump');
       return; // any other CSI-u key is not a game key

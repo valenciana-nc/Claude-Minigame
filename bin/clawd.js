@@ -318,6 +318,10 @@ process.stdout.on('resize', () => {
 });
 
 process.stdin.on('error', shutdown);
+// Stdin ending (pty master closed without SIGHUP, embedded terminal
+// gone) must end the game too — otherwise it keeps painting with no
+// input path left to quit through.
+process.stdin.on('end', shutdown);
 // A dead stdout (terminal closed, output piped somewhere gone) must end
 // the game, not leave it drawing into the void on a broken stream.
 process.stdout.on('error', shutdown);

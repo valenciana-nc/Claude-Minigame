@@ -77,6 +77,15 @@ test('ctrl+C quits', () => {
   assert.deepEqual(t.actions, ['quit']);
 });
 
+test('ctrl+D quits', () => {
+  // Raw mode turns ISIG off, so Ctrl+D arrives as the 0x04 byte rather
+  // than EOF; it used to be ignored, leaving no keyboard way out of a
+  // game whose stdin had closed.
+  const t = harness();
+  t.h.data('\x04');
+  assert.deepEqual(t.actions, ['quit']);
+});
+
 test('a whole arrow-key sequence in one chunk just works', () => {
   const t = harness();
   t.h.data('\x1b[A');
@@ -429,9 +438,10 @@ test('kitty CSI-u keys act like their legacy bytes, without the ESC window', () 
   assert.deepEqual(t.actions, ['quit'], 'CSI 27u must quit at once');
   assert.equal(t.pendingTimers(), 0, 'an unambiguous ESC needs no buffering');
   t.h.data('\x1b[99;5u');  // Ctrl+C
+  t.h.data('\x1b[100;5u'); // Ctrl+D
   t.h.data('\x1b[122;5u'); // Ctrl+Z
   t.h.data('\x1b[32;2u');  // shift+space
-  assert.deepEqual(t.actions, ['quit', 'quit', 'suspend', 'jump']);
+  assert.deepEqual(t.actions, ['quit', 'quit', 'quit', 'suspend', 'jump']);
   // Split across chunks it still recombines, like any CSI sequence.
   const u = harness();
   u.h.data('\x1b[2');
