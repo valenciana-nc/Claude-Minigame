@@ -76,7 +76,14 @@ function saveHi(hi) {
   try { fs.writeFileSync(HI_FILE, JSON.stringify({ hi })); } catch { /* shrug */ }
 }
 
-const seed = Number(opt('--seed', Date.now() % 2 ** 31));
+// A garbage --seed value (--seed abc) parses to NaN, which mulberry32
+// coerces to one fixed stream — every typo'd run was the same
+// deterministic game with no signal anything was wrong, the same
+// failure the missing-value case (--seed --snapshot) was fixed for.
+// A non-finite seed falls back to the random default; 0, negatives,
+// and fractions are real seeds and pass through untouched.
+const parsedSeed = Number(opt('--seed', NaN));
+const seed = Number.isFinite(parsedSeed) ? parsedSeed : Date.now() % 2 ** 31;
 // Pass the skin name through untouched (lowercased): sprites.js owns
 // which names exist and the fallback for unknown ones, so the CLI keeps
 // no copy of the valid set to drift from the registry. Absent/empty

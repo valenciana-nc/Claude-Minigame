@@ -221,12 +221,16 @@ test('legacy `run` form still reaches snapshot mode', () => {
   assert.equal(frameCount(r.stdout), 2);
 });
 
-test('a garbage --seed still prints frames instead of crashing', () => {
-  // Number('abc') is NaN, which mulberry32 coerces via `>>> 0`; the run
-  // must stay playable (deterministic seed 0) rather than die.
-  const r = run(['--snapshot', '2', '--plain', '--seed', 'abc']);
-  assert.equal(r.status, 0);
-  assert.equal(frameCount(r.stdout), 2);
+test('a garbage --seed falls back to a random run, not a fixed one', () => {
+  // Number('abc') is NaN, which mulberry32 coerces to one fixed stream:
+  // every typo'd --seed used to play the identical deterministic game.
+  // A non-finite seed must fall back to the random default, so two
+  // garbage-seed runs differ (40 frames makes a collision negligible).
+  const a = run(['--seed', 'abc', '--snapshot', '40', '--every', '25', '--plain']);
+  const b = run(['--seed', 'abc', '--snapshot', '40', '--every', '25', '--plain']);
+  assert.equal(a.status, 0);
+  assert.equal(frameCount(a.stdout), 40, 'a garbage seed must still print the requested frames');
+  assert.notEqual(a.stdout, b.stdout, 'a garbage seed must not pin a deterministic run');
 });
 
 test('snapshot without --plain carries ANSI escapes', () => {
