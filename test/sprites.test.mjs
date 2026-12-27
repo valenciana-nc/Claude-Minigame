@@ -4,7 +4,7 @@
 // literal "undefined" in the output) with no test to blame.
 // Run: npm test
 import assert from 'node:assert/strict';
-import { CRAB, CLAUDE, CACTI, FLYERS, CLOUDS } from '../src/sprites.js';
+import { CRAB, CLAUDE, CACTI, FLYERS, CLOUDS, DEFAULT_SKIN, skinByName } from '../src/sprites.js';
 import { COLORS } from '../src/ansi.js';
 
 let passed = 0;
@@ -62,6 +62,20 @@ test('clouds are non-empty and every color key they use exists', () => {
   for (const shape of CLOUDS) {
     assert.ok(shape.length >= 1, 'a cloud shape must have at least one row');
     for (const row of shape) assert.ok(row.length >= 1, 'a cloud row must not be empty');
+  }
+});
+
+test('skinByName resolves the registry and falls back to the crab', () => {
+  assert.equal(skinByName('clawd'), CRAB);
+  assert.equal(skinByName('claude'), CLAUDE);
+  assert.equal(skinByName(DEFAULT_SKIN), CRAB, 'the default skin is the crab');
+  assert.equal(skinByName('banana'), CRAB, 'unknown names fall back');
+  assert.equal(skinByName(undefined), CRAB, 'a missing name falls back');
+  // Inherited Object.prototype members are not skins: a bare
+  // SKINS[name] lookup returned the Object constructor for
+  // 'constructor', and the renderer crashed on its missing poses.
+  for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.equal(skinByName(name), CRAB, `'${name}' must fall back, not leak a prototype member`);
   }
 });
 

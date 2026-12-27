@@ -102,11 +102,15 @@ export const CLAUDE = {
 // their own copy of the valid set — bin/clawd.js used to normalize
 // --skin against a hardcoded 'claude' check while the Engine mapped the
 // name to a sprite separately, so a third skin meant editing both (and
-// the two could drift). Unknown names fall back to the crab.
+// the two could drift). Unknown names fall back to the crab. The lookup
+// must be own-property only: SKINS is a plain object, so a bare
+// SKINS[name] leaks inherited Object.prototype members —
+// --skin=constructor returned the Object constructor as the "sprite"
+// and the renderer crashed on its missing poses.
 export const DEFAULT_SKIN = 'clawd';
 const SKINS = { clawd: CRAB, claude: CLAUDE };
 export function skinByName(name) {
-  return SKINS[name] || CRAB;
+  return Object.hasOwn(SKINS, name) ? SKINS[name] : CRAB;
 }
 
 // Ground obstacles — "segfaults": jagged green crash-stacks in the same blocky

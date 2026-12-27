@@ -270,6 +270,13 @@ test('an unknown --skin stays the crab', () => {
   const r = run(['--snapshot', '1', '--plain', '--seed', '7', '--skin=banana']);
   assert.equal(r.status, 0);
   assert.ok(!r.stdout.includes('▟'), 'an unknown skin must fall back to the crab, not crash');
+  // 'constructor' is an inherited Object.prototype member, not a skin:
+  // the registry lookup used to return it as the sprite and the
+  // renderer crashed. It must render exactly like the default.
+  const proto = run(['--snapshot', '1', '--plain', '--seed', '7', '--skin=constructor']);
+  const dflt = run(['--snapshot', '1', '--plain', '--seed', '7']);
+  assert.equal(proto.status, 0, '--skin=constructor must not crash');
+  assert.equal(proto.stdout, dflt.stdout, '--skin=constructor must render the default crab');
 });
 
 // --- interactive-mode tests under a real pty ---------------------------------
