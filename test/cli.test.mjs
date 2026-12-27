@@ -399,6 +399,20 @@ if (hasScript) {
     assert.ok(r.out.includes('\x1b[?1049l'), 'cleanup must leave the alt screen on quit');
   });
 
+  await testAsync('Ctrl+D quits cleanly under a pty', async () => {
+    // Raw mode delivers Ctrl+D as the 0x04 byte, not EOF; it was
+    // ignored until Dec 26, leaving no keyboard way out. Unit-covered
+    // in input.test — this pins the whole path: byte -> quit ->
+    // cleanup -> goodbye, under a real pty like Q above.
+    const r = await runPty({
+      setup: 'stty cols 100 rows 30; ',
+      act: async (child) => { child.stdin.write('\x04'); },
+    });
+    assert.equal(r.status, 0, 'Ctrl+D must exit 0 under the pty');
+    assert.ok(r.out.includes('thanks for playing'), 'quit must print the goodbye line');
+    assert.ok(r.out.includes('\x1b[?1049l'), 'cleanup must leave the alt screen on quit');
+  });
+
   await testAsync('focus-out auto-pauses a run and focus-in resumes it', async () => {
     // DEC 1004 focus reporting: alt-tabbing away mid-run used to leave
     // the crab running blind until it died. CSI O must pause (PAUSED on
