@@ -73,11 +73,17 @@ export const clear = `${ESC}[2J`;
 // apart again. `prevRows` may be null/[] for the first frame, which emits
 // every row; a shorter new frame never clears stale bottom rows, so the
 // caller must reset its previous rows on resize.
+// Cursor-home prefix per row, precomputed: interpolating the row
+// number into a template literal for every changed row of every frame
+// cost ~40% of diffRows' time in micro-benchmarks (number-to-string
+// plus template assembly for a string that never changes). Rows past
+// the table (never in the game — MAX_H is 30) fall back to building it.
+const ROW_PREFIX = Array.from({ length: 64 }, (_, r) => `${ESC}[${r + 1};1H`);
 export function diffRows(prevRows, rows) {
   const prev = prevRows || [];
   let out = '';
   for (let r = 0; r < rows.length; r++) {
-    if (prev[r] !== rows[r]) out += `${ESC}[${r + 1};1H${rows[r]}`;
+    if (prev[r] !== rows[r]) out += (ROW_PREFIX[r] || `${ESC}[${r + 1};1H`) + rows[r];
   }
   return out;
 }
