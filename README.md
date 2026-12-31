@@ -32,7 +32,7 @@ claude-run
 | `↓` / `S` | duck — press in mid-air to dive down fast |
 | `P` | pause |
 | `R` | restart |
-| `Q` / `ESC` | quit |
+| `Q` / `ESC` / `^D` | quit |
 | `^Z` | suspend (resume with `fg`) |
 
 ## How it works

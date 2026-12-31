@@ -58,7 +58,7 @@ if (flag('--help') || flag('-h')) {
 
   legacy: clawd run also works
 
-  keys: SPACE/↑ jump · ↓/S duck (dive in mid-air) · P pause · R restart · Q quit · ^Z suspend`);
+  keys: SPACE/↑/W jump · ↓/S duck (dive in mid-air) · P pause · R restart · Q/ESC/^D quit · ^Z suspend`);
   process.exit(0);
 }
 
