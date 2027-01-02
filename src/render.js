@@ -38,6 +38,11 @@ function lattice(i) {
 // render() share it: the fast path passes the grid row straight through,
 // the shake path passes a shifted copy built for that row.
 function flushRow(chars, keys, color) {
+  // Plain mode (--plain / NO_COLOR / TERM=dumb, and plain snapshots):
+  // no escapes are ever emitted, so the row is exactly its chars joined
+  // — the per-cell state machine below would build the same string one
+  // concat at a time (~20% slower per row at W=119 in micro-benchmarks).
+  if (!color) return chars.join('');
   let line = '', cur = '', curKey = null;
   for (let c = 0; c < chars.length; c++) {
     // Rows are long runs of one key (blank sky, the ground, a sprite), so
@@ -54,7 +59,7 @@ function flushRow(chars, keys, color) {
       // an unknown key as uncolored instead — the cell still draws, just
       // plain — and compare escapes, not keys, so two different unknown
       // keys don't emit a RESET between them for nothing.
-      const esc = color ? (COLORS[key] || '') : '';
+      const esc = COLORS[key] || '';
       if (esc !== cur) {
         line += cur ? RESET : '';
         line += esc;
