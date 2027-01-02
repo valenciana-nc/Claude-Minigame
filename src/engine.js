@@ -100,11 +100,18 @@ export class Engine {
   // True when no later tick can change the rendered frame, so the CLI can
   // skip composing it 40x/s: on the title screen nothing moves (dist is 0,
   // no obstacles, no particles), and a paused game is frozen solid by
-  // tick(). Deliberately NOT true for a dead game: its flyers keep
-  // flapping on g.t and its death particles and screen shake are still
-  // animating, so the frame keeps changing until they settle.
+  // tick(). A dead game animates at first — flyers keep flapping on g.t,
+  // death particles fly, the screen shakes — but it settles: once the
+  // shake and score flash have decayed, the particles are gone, and no
+  // flyer is left on screen, dist is frozen so hills, stars, ground and
+  // clouds are too, and the game-over frame can never change again.
+  // Without this the CLI composed and diffed that identical frame 40x/s
+  // for as long as the player sat on the death screen.
   get isFrameStatic() {
-    return this.paused || this.mode === 'title';
+    if (this.paused || this.mode === 'title') return true;
+    return this.mode === 'dead' && this.shakeT <= 0 && this.flashT <= 0
+      && this.particles.length === 0
+      && !this.obstacles.some((ob) => ob.kind === 'flyer');
   }
 
   // The duck pose is active: the duck timer is running and the crab is on

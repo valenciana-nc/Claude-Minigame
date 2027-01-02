@@ -162,9 +162,10 @@ let cleanedUp = false;
 // so the next frame must be re-emitted even if identical.
 let lastRows = null;
 // Whether the frame on screen was rendered while the game was static
-// (title/paused): the static skip below must not eat the first frame of
-// a newly static state — pausing mid-run changes the screen to PAUSED,
-// so the transition tick still renders and only later ticks skip.
+// (title/paused/settled death): the static skip below must not eat the
+// first frame of a newly static state — pausing mid-run changes the
+// screen to PAUSED, so the transition tick still renders and only
+// later ticks skip.
 let lastWasStatic = false;
 // A mid-game shrink below the minimum: the engine clamps frames to
 // MIN_W x MIN_H, so on a smaller terminal every frame wraps into
@@ -376,8 +377,9 @@ timer = setInterval(() => {
   if (tooSmall) return;
   game.tick(dt);
   if (game.mode === 'dead') saveIfBeaten();
-  // A title or paused screen never changes between ticks (the engine pins
-  // that with isFrameStatic), so composing it 40x/s is pure waste — the
+  // A title, paused, or settled-death screen never changes between ticks
+  // (the engine pins that with isFrameStatic), so composing it 40x/s is
+  // pure waste — the diff would drop the identical frame anyway. Skip
   // diff would drop the identical frame anyway. Skip the render once the
   // static frame is on screen; lastRows === null after a resize or SIGCONT
   // means the screen was cleared and still needs its first frame, and

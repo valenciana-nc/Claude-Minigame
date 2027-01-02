@@ -620,7 +620,7 @@ test("input('restart') from the title screen starts a run immediately", () => {
   assert.ok(g.dist > dist, 'the restarted run must advance immediately');
 });
 
-test('isFrameStatic is true only for title and paused screens', () => {
+test('isFrameStatic is true for title, paused, and settled death screens', () => {
   // The CLI skips composing static frames; a wrong true here would freeze
   // a live screen, a wrong false just wastes a render — so pin every mode,
   // including dead, where a flyer on screen keeps flapping on g.t.
@@ -641,6 +641,14 @@ test('isFrameStatic is true only for title and paused screens', () => {
   for (let i = 0; i < 60 && g.mode !== 'dead'; i++) g.tick(1 / 30);
   assert.equal(g.mode, 'dead');
   assert.equal(g.isFrameStatic, false, 'a dead game still animates (flapping flyers, particles, shake)');
+  // Settled death: flyer gone, shake/flash decayed, particles spent —
+  // the frame can never change again, so the CLI may skip composing it.
+  g.obstacles = g.obstacles.filter((ob) => ob.kind !== 'flyer');
+  for (let i = 0; i < 90; i++) g.tick(1 / 30);
+  assert.equal(g.isFrameStatic, true, 'a settled death screen never moves');
+  const deadFrame = g.render({ color: false });
+  for (let i = 0; i < 30; i++) g.tick(1 / 30);
+  assert.equal(g.render({ color: false }), deadFrame, 'settled death frame must be identical across ticks');
 });
 
 console.log(`\n${passed} tests passed 🦀`);
